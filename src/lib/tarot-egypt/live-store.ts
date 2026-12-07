@@ -6,6 +6,8 @@ import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {initialConfig,configSchema,publicConfig,allowedSlots,minutes,cairoNow,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
+import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
+import type {AdminActor,StaffAction} from './staff-model';
 export const ADMIN_COOKIE='tarot_egypt_admin';
 export const liveEnabled=()=>process.env.MAVVIX_TAROT_LIVE!=='disabled';
 const hash=(v:string|Uint8Array)=>createHash('sha256').update(v).digest('hex');
@@ -31,6 +33,7 @@ function db(){
  CREATE TABLE IF NOT EXISTS tarot_seed_history(version TEXT PRIMARY KEY,applied_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_status_history(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL,FOREIGN KEY(reference) REFERENCES tarot_requests(reference));
  `);
+ ensureStaffTables(d);
  d.exec('BEGIN IMMEDIATE');
  try{
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
@@ -68,9 +71,11 @@ export function getAdmin(page=1,query='',kind?:'order'|'booking'){
  const pages=Math.max(1,Math.ceil(total/50)),current=Math.min(page,pages);
  return {...read(),records:d.prepare('SELECT * FROM tarot_requests '+where+' ORDER BY created_at DESC LIMIT 50 OFFSET ?').all(...args,(current-1)*50).map(rowRecord),page:current,pages,total,stats:{orders:Number(stats.orders),bookings:Number(stats.bookings),pending:Number(stats.pending)}};
 }
-export function adminValid(token:string|undefined){const s=secret();if(!s||!token||! /^[a-f0-9]{64}$/.test(token))return false;return !!db().prepare('SELECT 1 FROM tarot_admin_sessions WHERE token_hash=? AND credential_hash=? AND expires_at>?').get(hash(token),hash(s.email+'\0'+s.password),Date.now());}
-export function adminLogin(email:string,password:string){const s=secret();if(!s||!equal(s.email,email.trim().toLowerCase())||!equal(s.password,password))return null;return transaction(d=>{d.prepare('DELETE FROM tarot_admin_sessions WHERE expires_at<=?').run(Date.now());const token=randomBytes(32).toString('hex');d.prepare('INSERT INTO tarot_admin_sessions VALUES(?,?,?)').run(hash(token),hash(s.email+'\0'+s.password),Date.now()+8*3600000);return token;});}
-export function adminLogout(token:string|undefined){if(token&&/^[a-f0-9]{64}$/.test(token))db().prepare('DELETE FROM tarot_admin_sessions WHERE token_hash=?').run(hash(token));}
+export function adminActor(token:string|undefined):AdminActor|null{const s=secret();if(!s||!token||!/^[a-f0-9]{64}$/.test(token))return null;const d=db();if(d.prepare('SELECT 1 FROM tarot_admin_sessions WHERE token_hash=? AND credential_hash=? AND expires_at>?').get(hash(token),hash(s.email+'\0'+s.password),Date.now()))return {id:'owner',email:s.email,name:'Owner',role:'owner'};return staffActor(d,token,s.email);}
+export function adminValid(token:string|undefined){return adminActor(token)?.role==='owner';}
+export function adminLogin(email:string,password:string){const s=secret();if(!s)return null;const normalized=email.trim().toLowerCase();if(normalized!==s.email)return transaction(d=>staffLogin(d,normalized,password));if(!equal(s.password,password))return null;return transaction(d=>{d.prepare('DELETE FROM tarot_admin_sessions WHERE expires_at<=?').run(Date.now());const token=randomBytes(32).toString('hex');d.prepare('INSERT INTO tarot_admin_sessions VALUES(?,?,?)').run(hash(token),hash(s.email+'\0'+s.password),Date.now()+8*3600000);return token;});}
+export function adminLogout(token:string|undefined){if(token&&/^[a-f0-9]{64}$/.test(token))transaction(d=>{d.prepare('DELETE FROM tarot_admin_sessions WHERE token_hash=?').run(hash(token));staffLogout(d,token);});}
+export function manageStaff(a:StaffAction,actor:AdminActor){const s=secret();if(!s)return {error:'unauthorized'};return a.action==='staffCreate'||a.action==='staffUpdate'?transaction(d=>staffAdmin(d,a,actor,s.email)):staffAdmin(db(),a,actor,s.email);}
 function reserved(d:DatabaseSync,date:string){return d.prepare("SELECT payload FROM tarot_requests WHERE kind='booking' AND status!='cancelled' AND json_extract(payload,'$.date')=?").all(date).map(x=>{const p=JSON.parse(String(x.payload));return {start:minutes(p.slot),end:minutes(p.slot)+p.duration};});}
 function images(c:LiveConfig){return [c.logo,...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.map(x=>x.image),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).map(x=>x.image),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
 export function storeMedia(bytes:Uint8Array){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}return id;});}
@@ -101,9 +106,9 @@ export function mutatePublic(a:PublicAction){
  });
 }
 function orderDetails(d:DatabaseSync,reference:string){const row=d.prepare("SELECT * FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};const phoneHash=String(row.phone_hash);const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(status='completed'),0) AS completed,coalesce(sum(status='cancelled'),0) AS cancelled FROM tarot_requests WHERE phone_hash=? AND kind='order'").get(phoneHash)!;const history=d.prepare("SELECT reference,status,created_at FROM tarot_requests WHERE phone_hash=? AND kind='order' ORDER BY created_at DESC LIMIT 50").all(phoneHash).map(x=>({reference:String(x.reference),status:String(x.status),createdAt:String(x.created_at)}));const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({status:String(x.status),at:String(x.at)}));const notes=d.prepare('SELECT id,note,at FROM tarot_order_notes WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({id:Number(x.id),note:String(x.note),at:String(x.at)}));const tag=String(d.prepare('SELECT tag FROM tarot_customer_tags WHERE phone_hash=?').get(phoneHash)?.tag??'standard');return {stats:{total:Number(stats.total),completed:Number(stats.completed),cancelled:Number(stats.cancelled)},history,events,notes,tag};}
-export function mutateAdmin(a:AdminAction){
+export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  if(a.action==='orderDetails')return orderDetails(db(),a.reference);
- if(a.action==='orderNote'||a.action==='customerTag')return transaction(d=>{const row=d.prepare("SELECT phone_hash FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference);if(!row)return {error:'notFound'};const now=new Date().toISOString();if(a.action==='orderNote'){const count=Number(d.prepare('SELECT count(*) AS n FROM tarot_order_notes WHERE reference=?').get(a.reference)?.n);if(count>=100)return {error:'noteLimit'};d.prepare('INSERT INTO tarot_order_notes(reference,note,at) VALUES(?,?,?)').run(a.reference,a.note,now);}else{d.prepare('INSERT INTO tarot_customer_tags(phone_hash,tag,updated_at) VALUES(?,?,?) ON CONFLICT(phone_hash) DO UPDATE SET tag=excluded.tag,updated_at=excluded.updated_at').run(String(row.phone_hash),a.tag,now);}return orderDetails(d,a.reference);});
+ if(a.action==='orderNote'||a.action==='customerTag')return transaction(d=>{const row=d.prepare("SELECT phone_hash FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference);if(!row)return {error:'notFound'};const now=new Date().toISOString();if(a.action==='orderNote'){const count=Number(d.prepare('SELECT count(*) AS n FROM tarot_order_notes WHERE reference=?').get(a.reference)?.n);if(count>=100)return {error:'noteLimit'};d.prepare('INSERT INTO tarot_order_notes(reference,note,at) VALUES(?,?,?)').run(a.reference,a.note,now);}else{d.prepare('INSERT INTO tarot_customer_tags(phone_hash,tag,updated_at) VALUES(?,?,?) ON CONFLICT(phone_hash) DO UPDATE SET tag=excluded.tag,updated_at=excluded.updated_at').run(String(row.phone_hash),a.tag,now);}recordAudit(d,actor,a.action,a.reference);return orderDetails(d,a.reference);});
  if(a.action==='analytics')return getAnalytics(a.days);
  if(a.action==='read')return getAdmin(a.page??1,a.query??'',a.kind);
  const result=transaction(d=>{
@@ -114,13 +119,13 @@ export function mutateAdmin(a:AdminAction){
   // Existing active orders must remain restockable; archived products may be hidden.
   const active=d.prepare("SELECT payload FROM tarot_requests WHERE kind='order' AND status NOT IN ('cancelled','completed')").all();
   if(active.some(row=>JSON.parse(String(row.payload)).items.some((line:{id:string})=>!a.config.products.some(p=>p.id===line.id))))return {error:'activeOrderProduct'};
-  write(d,current.revision,a.config);return {ok:true};
+  write(d,current.revision,a.config);recordAudit(d,actor,'save','config');return {ok:true};
  }
  const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=?').get(a.reference);if(!row)return {error:'notFound'};
  const record=rowRecord(row);
  if(a.action==='paymentStatus'){
   if(record.kind!=='order'||record.status==='cancelled'||(a.status==='verified'&&(record.status==='pending'||typeof record.payload.total!=='number')))return {error:'paymentTransition'};
-  const now=new Date().toISOString();const payload={...record.payload,paymentStatus:a.status,paymentVerifiedAt:a.status==='verified'?now:null};d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify(payload),now,a.reference);return {ok:true};
+  const now=new Date().toISOString();const payload={...record.payload,paymentStatus:a.status,paymentVerifiedAt:a.status==='verified'?now:null};d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify(payload),now,a.reference);recordAudit(d,actor,'payment:'+a.status,a.reference);return {ok:true};
  }
  const transitions:Record<string,string[]> = record.kind==='order'?{pending:['confirmed','cancelled'],confirmed:['processing','cancelled'],processing:['shipped','completed','cancelled'],shipped:['completed','cancelled']}:{pending:['confirmed','cancelled'],confirmed:['completed','cancelled']};
  if(!transitions[record.status]?.includes(a.status))return {error:'transition'};
@@ -130,7 +135,7 @@ export function mutateAdmin(a:AdminAction){
   write(d,current.revision,current.config);
  }
  const now=new Date().toISOString();d.prepare('UPDATE tarot_requests SET status=?,updated_at=? WHERE reference=?').run(a.status,now,a.reference);
- d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(a.reference,a.status,now);return {ok:true};
+ d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(a.reference,a.status,now);recordAudit(d,actor,'status:'+a.status,a.reference);return {ok:true};
  });
  return 'error'in result?result:getAdmin();
 }
