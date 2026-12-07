@@ -3,6 +3,8 @@ import {richImages} from './rich-content';
 import {wysiwygImages} from './wysiwyg-model';
 import {marketingImages} from './marketing-model';
 import {campaignImages} from './campaign-model';
+import {ensureRecoveryTables,recoveryAction,completeRecovery} from './recovery-store';
+import type {RecoveryAction} from './recovery-model';
 import {ensureMediaTables,organizeMedia} from './media-store';
 import type {MediaAction,MediaListing} from './media-model';
 import {ensureReviewTables,reviewAction} from './review-store';
@@ -50,6 +52,7 @@ function db(){
  ensureStaffTables(d);
  ensureReviewTables(d);
  ensureMediaTables(d);
+ ensureRecoveryTables(d);
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
  const version='editorial-catalog-v1';
  if(!d.prepare('SELECT 1 FROM tarot_seed_history WHERE version=?').get(version)){
@@ -110,6 +113,7 @@ function cartLines(c:LiveConfig,items:Extract<PublicAction,{action:'quote'}>['it
  return {lines};
 }
 function quoteCart(d:DatabaseSync,c:LiveConfig,lines:NonNullable<ReturnType<typeof cartLines>['lines']>,coupon?:string){return pricePromotion(c.promotions,lines,c.shippingEnabled?c.shipping:null,coupon,id=>Number(d.prepare('SELECT count(*) AS n FROM tarot_promotion_uses WHERE promotion_id=?').get(id)?.n));}
+export function manageRecovery(a:RecoveryAction,actor?:AdminActor){return transaction(d=>{const c=read(d).config;return recoveryAction(d,c,a,actor,items=>!('error'in cartLines(c,items)));});}
 export function manageReviews(a:ReviewAction,actor?:AdminActor){return a.action==='reviewSubmit'||a.action==='reviewModerate'?transaction(d=>reviewAction(d,read(d).config,a,actor)):reviewAction(db(),read().config,a,actor);}
 export function mutatePublic(a:PublicAction){
  if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
@@ -133,6 +137,7 @@ export function mutatePublic(a:PublicAction){
  }
  const reference='TE-'+(kind==='order'?'O':'B')+'-'+randomBytes(8).toString('hex').toUpperCase();
  d.prepare('INSERT INTO tarot_requests VALUES(?,?,?,?,?,?,?,?,?)').run(reference,a.id,fingerprint,kind,now,now,'pending',hash(a.customer.phone),JSON.stringify(payload));
+ if(a.action==='checkout')completeRecovery(d,a.recoveryToken,a.items,a.customer.phone,reference);
  if(kind==='order'&&payload.promotion){const used=payload.promotion as {id:string};d.prepare('INSERT INTO tarot_promotion_uses VALUES(?,?,?)').run(used.id,reference,now);}
  d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(reference,'pending',now);
  return {receipt:{reference,status:'pending',kind,createdAt:now,...(kind==='order'?{subtotal:payload.subtotal,grossSubtotal:payload.grossSubtotal,discount:payload.discount,total:payload.total,shipping:payload.shipping,paymentMethod:payload.paymentMethod,paymentStatus:payload.paymentStatus}:{date:payload.date,slot:payload.slot})},config:publicConfig(c)};
