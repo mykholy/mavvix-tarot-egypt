@@ -25,6 +25,9 @@ function db(){
  CREATE INDEX IF NOT EXISTS tarot_requests_created ON tarot_requests(created_at);
  CREATE TABLE IF NOT EXISTS tarot_media(id TEXT PRIMARY KEY, bytes BLOB NOT NULL, created_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_admin_sessions(token_hash TEXT PRIMARY KEY, credential_hash TEXT NOT NULL,expires_at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS tarot_requests_customer ON tarot_requests(phone_hash,kind,created_at);
+ CREATE TABLE IF NOT EXISTS tarot_order_notes(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT NOT NULL,note TEXT NOT NULL,at TEXT NOT NULL,FOREIGN KEY(reference) REFERENCES tarot_requests(reference));
+ CREATE TABLE IF NOT EXISTS tarot_customer_tags(phone_hash TEXT PRIMARY KEY,tag TEXT NOT NULL CHECK(tag IN ('standard','vip','followup')),updated_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_seed_history(version TEXT PRIMARY KEY,applied_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_status_history(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL,FOREIGN KEY(reference) REFERENCES tarot_requests(reference));
  `);
@@ -95,7 +98,10 @@ export function mutatePublic(a:PublicAction){
  return {receipt:{reference,status:'pending',kind,createdAt:now,...(kind==='order'?{subtotal:payload.subtotal,total:payload.total,shipping:payload.shipping}:{date:payload.date,slot:payload.slot})},config:publicConfig(c)};
  });
 }
+function orderDetails(d:DatabaseSync,reference:string){const row=d.prepare("SELECT * FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};const phoneHash=String(row.phone_hash);const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(status='completed'),0) AS completed,coalesce(sum(status='cancelled'),0) AS cancelled FROM tarot_requests WHERE phone_hash=? AND kind='order'").get(phoneHash)!;const history=d.prepare("SELECT reference,status,created_at FROM tarot_requests WHERE phone_hash=? AND kind='order' ORDER BY created_at DESC LIMIT 50").all(phoneHash).map(x=>({reference:String(x.reference),status:String(x.status),createdAt:String(x.created_at)}));const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({status:String(x.status),at:String(x.at)}));const notes=d.prepare('SELECT id,note,at FROM tarot_order_notes WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({id:Number(x.id),note:String(x.note),at:String(x.at)}));const tag=String(d.prepare('SELECT tag FROM tarot_customer_tags WHERE phone_hash=?').get(phoneHash)?.tag??'standard');return {stats:{total:Number(stats.total),completed:Number(stats.completed),cancelled:Number(stats.cancelled)},history,events,notes,tag};}
 export function mutateAdmin(a:AdminAction){
+ if(a.action==='orderDetails')return orderDetails(db(),a.reference);
+ if(a.action==='orderNote'||a.action==='customerTag')return transaction(d=>{const row=d.prepare("SELECT phone_hash FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference);if(!row)return {error:'notFound'};const now=new Date().toISOString();if(a.action==='orderNote'){const count=Number(d.prepare('SELECT count(*) AS n FROM tarot_order_notes WHERE reference=?').get(a.reference)?.n);if(count>=100)return {error:'noteLimit'};d.prepare('INSERT INTO tarot_order_notes(reference,note,at) VALUES(?,?,?)').run(a.reference,a.note,now);}else{d.prepare('INSERT INTO tarot_customer_tags(phone_hash,tag,updated_at) VALUES(?,?,?) ON CONFLICT(phone_hash) DO UPDATE SET tag=excluded.tag,updated_at=excluded.updated_at').run(String(row.phone_hash),a.tag,now);}return orderDetails(d,a.reference);});
  if(a.action==='analytics')return getAnalytics(a.days);
  if(a.action==='read')return getAdmin(a.page??1,a.query??'',a.kind);
  const result=transaction(d=>{
