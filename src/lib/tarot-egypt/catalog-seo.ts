@@ -18,12 +18,13 @@ export function collectionFeed(c:LiveConfig,origin:string,locale:Locale){const i
 export function pageSEO(c:LiveConfig,locale:Locale,path:string[]):Metadata{
  const p=path[0]==='products'&&path.length===2?c.products.find(x=>x.id===path[1]):undefined;
  const a=path[0]==='journal'&&path.length===2?c.articles?.find(x=>x.id===path[1]):undefined;
+ const campaign=path[0]==='campaigns'&&path.length===2?c.campaigns?.find(x=>x.id===path[1]&&x.published):undefined;
  const collection=path[0]==='collections'&&path.length===2?c.categories.find(x=>x.id===path[1]):undefined;
- if(path.length>2||(path.length===2&&!p&&!a&&!collection)||(path.length===1&&!labels[path[0]]))return {title:c.brand[locale],robots:{index:false,follow:false}};
- const title=(p?.name[locale]??a?.title[locale]??collection?.name[locale]??labels[path[0]]?.[locale]??c.brand[locale])+(path.length?' | '+c.brand[locale]:'');
- const description=(p?.description[locale]??a?.excerpt[locale]??c.intro[locale]).slice(0,160);
- const origin=publicOrigin(),image=p?.image??a?.image??collection?.image??c.logo;
- const common:Metadata={title,description,robots:{index:true,follow:true}};
+ if(path.length>2||(path.length===2&&!p&&!a&&!collection&&!campaign)||(path.length===1&&!labels[path[0]]))return {title:c.brand[locale],robots:{index:false,follow:false}};
+ const title=(campaign?.seoTitle[locale]??p?.name[locale]??a?.title[locale]??collection?.name[locale]??labels[path[0]]?.[locale]??c.brand[locale])+(path.length?' | '+c.brand[locale]:'');
+ const description=(campaign?.seoDescription[locale]??p?.description[locale]??a?.excerpt[locale]??c.intro[locale]).slice(0,160);
+ const origin=publicOrigin(),image=campaign?.hero??p?.image??a?.image??collection?.image??c.logo;
+ const common:Metadata={title,description,robots:{index:campaign?campaign.indexable:true,follow:true}};
  if(!origin)return common;
  const canonical=pathUrl(origin,locale,path);
  const images=image?[{url:mediaUrl(origin,image),alt:title}]:undefined;
