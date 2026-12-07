@@ -1,4 +1,6 @@
 import 'server-only';
+import {ensureReviewTables,reviewAction} from './review-store';
+import type {ReviewAction} from './review-model';
 import {pricePromotion} from './promotion-model';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,chmodSync,readFileSync} from 'node:fs';
@@ -37,6 +39,7 @@ function db(){
  CREATE TABLE IF NOT EXISTS tarot_status_history(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL,FOREIGN KEY(reference) REFERENCES tarot_requests(reference));
  `);
  ensureStaffTables(d);
+ ensureReviewTables(d);
  d.exec('BEGIN IMMEDIATE');
  try{
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
@@ -89,6 +92,7 @@ function cartLines(c:LiveConfig,items:Extract<PublicAction,{action:'quote'}>['it
  return {lines};
 }
 function quoteCart(d:DatabaseSync,c:LiveConfig,lines:NonNullable<ReturnType<typeof cartLines>['lines']>,coupon?:string){return pricePromotion(c.promotions,lines,c.shippingEnabled?c.shipping:null,coupon,id=>Number(d.prepare('SELECT count(*) AS n FROM tarot_promotion_uses WHERE promotion_id=?').get(id)?.n));}
+export function manageReviews(a:ReviewAction,actor?:AdminActor){return a.action==='reviewSubmit'||a.action==='reviewModerate'?transaction(d=>reviewAction(d,read(d).config,a,actor)):reviewAction(db(),read().config,a,actor);}
 export function mutatePublic(a:PublicAction){
  if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
  if(a.action==='track'){const row=db().prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'})}};}
