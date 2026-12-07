@@ -1,0 +1,33 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
+import {liveEnabled,adminValid,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin} from '@/lib/tarot-egypt/live-store';
+import {publicActionSchema,adminActionSchema} from '@/lib/tarot-egypt/live-model';
+import {z} from 'zod';
+export const runtime='nodejs';
+export const dynamic='force-dynamic';
+const json=(data:object,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+export async function POST(request:NextRequest){
+ if(!liveEnabled())return json({error:'notFound'},404);
+ const origin=process.env.TAROT_PUBLIC_ORIGIN||(process.env.NODE_ENV==='production'?'':request.nextUrl.origin);
+ if(request.headers.get('origin')!==origin||(request.headers.get('sec-fetch-site')&&!['same-origin'].includes(request.headers.get('sec-fetch-site')!)))return json({error:'origin'},403);
+ if(request.headers.get('content-type')?.split(';')[0]!=='application/json')return json({error:'invalid'},415);
+ const reader=request.body?.getReader();if(!reader)return json({error:'invalid'},400);
+ let size=0,raw:unknown;const chunks:Uint8Array[]=[];
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2*1024*1024){await reader.cancel();return json({error:'tooLarge'},413);}chunks.push(value);}raw=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return json({error:'invalid'},400);}finally{reader.releaseLock();}
+ if(!raw||typeof raw!=='object'||!('action'in raw))return json({error:'invalid'},422);
+ const key=getRequestIdentity(request),action=raw.action,token=request.cookies.get(ADMIN_COOKIE)?.value;
+ try{
+ if(action==='login'){
+  if(!checkRateLimit('tarot-login:'+key,5,300000).allowed||!checkRateLimit('tarot-login-global',100,300000).allowed)return json({error:'rateLimit'},429);
+  const parsed=z.object({action:z.literal('login'),email:z.email().max(160),password:z.string().min(1).max(256)}).strict().safeParse(raw);if(!parsed.success)return json({error:'invalid'},422);
+  const session=adminLogin(parsed.data.email,parsed.data.password);if(!session)return json({error:'credentials'},401);
+  const response=json({ok:true});response.cookies.set(ADMIN_COOKIE,session,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:8*3600,path:'/'});return response;
+ }
+ if(action==='logout'){adminLogout(token);const response=json({ok:true});response.cookies.set(ADMIN_COOKIE,'',{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:0,path:'/'});return response;}
+ const admin=adminActionSchema.safeParse(raw);if(admin.success){if(!adminValid(token))return json({error:'unauthorized'},401);const result=mutateAdmin(admin.data);return json(result,'error'in result?409:200);}
+ const parsed=publicActionSchema.safeParse(raw);if(!parsed.success)return json({error:'invalid'},422);
+ const limit=parsed.data.action==='availability'?120:parsed.data.action==='track'?12:10;
+ if(!checkRateLimit('tarot-live:'+parsed.data.action+':'+key,limit).allowed)return json({error:'rateLimit'},429);
+ const result=mutatePublic(parsed.data);return json(result,'error'in result?result.error==='notFound'?404:409:200);
+ }catch{return json({error:'unavailable'},503);}
+}

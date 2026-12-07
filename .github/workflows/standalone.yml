@@ -1,0 +1,39 @@
+name: Tarot standalone release gate
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.58.2-noble
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      MAVVIX_TAROT_QA_PACKAGES: /tmp/tarot-qa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:media
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm install --prefix /tmp/tarot-qa --no-save --no-package-lock playwright@1.58.2
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tarot-standalone-browser
+          path: test-results/tarot-live/captures
+          if-no-files-found: warn
+      - name: Archive clean release (no source history or runtime data)
+        run: git -c safe.directory="$GITHUB_WORKSPACE" archive --format=zip --output=/tmp/tarot-egypt-standalone.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarot-egypt-standalone
+          path: /tmp/tarot-egypt-standalone.zip

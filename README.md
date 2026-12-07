@@ -1,2 +1,30 @@
-# Tarot Egypt
-Independent application bootstrap. Release import follows.
+# Tarot Egypt — standalone application
+
+Private client project extracted from the tested commercial release 052c3b61f0fa132f39dddb5153b4234359d1cf69.
+Next.js / TypeScript / Node 22 / SQLite. Includes bilingual storefront, 48 initial products, sessions, admin CMS and analytics, order/booking tracking and 35 local WebP assets. No other Mavvix sites, demo factory database, preview API, or shared customer data are included. The existing production database is not part of this source distribution.
+
+## Configure
+
+Copy .env.example to .env, set TAROT_PUBLIC_ORIGIN to the actual HTTPS origin (no trailing slash), set a dedicated absolute persistent database path outside the release tree, and configure the admin email and a strong private password (at least 24 characters). Do not commit .env or SQLite files. Node 22.13+ is required. For local development, set the origin to http://localhost:3000 and use a separate absolute test database.
+
+```sh
+npm ci --include=dev
+npm run test:media
+npm run typecheck
+npm run build
+npm run start -- -p 3000
+```
+
+Root redirects to /ar/tarot-egypt. English is /en/tarot-egypt; admin is /ar/tarot-egypt/admin. Legacy Tarot preview/studio URLs redirect to the corresponding live routes. All routes use the dedicated database. New empty DBs are initialized on first request; existing seed versions preserve owner edits. No general demo factory migration or seed command is needed.
+
+## Existing customer data and cutover
+
+Do not use an empty DB for the paid client if the old installation already contains data. Create an initial consistent backup using the sqlite3 online backup API (not a raw copy of a WAL database). Store it privately with mode 600. Restore it into the dedicated new storage path for staging validation. Keep staging isolated and do not accept real traffic there. For final cutover, freeze writes to the old Tarot site, take a fresh SQLite backup, verify integrity, restore to the new storage path, and verify product/media/request counts and admin access. Never run two writable copies; no production cutover until the owner approves. Keep original DB and deployment for rollback; if new site has accepted writes, reconcile before rollback. Never share backups or actual admin credentials in GitHub.
+
+## Forge
+
+Create an independent Node application site and configure the HTTPS domain, persistent storage and env values before deployment. Build using npm ci --include=dev, npm run test:media, npm run build. Run Next.js with the assigned Forge port via its process manager. Ensure the application user owns its storage directory (0700) and database (0600). Enable HTTPS and trusted proxy rate limiting. Verify public pages, admin, upload, checkout, booking and tracking after deployment. The site records order/booking requests; online payment capture is not implemented. Final brand, domain, prices and availability require owner confirmation.
+
+## Repository transfer
+
+Export the isolated release branch with git archive and initialize a **new** private Git repository from the archive. Do not push the branch itself or its history; its parent is the original Mavvix demo factory repository. The CI workflow also produces a clean ZIP after checks pass.

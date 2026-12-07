@@ -1,0 +1,282 @@
+{
+  "hero-01": {
+    "path": "/assets/tarot-egypt/generated/hero-01.webp",
+    "width": 1440,
+    "height": 810,
+    "bytes": 127036,
+    "sha256": "0de38ef78c74c7e7a38545af8e0bbc81d0b2a671921ae7448331ff8c3232eba6",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "hero-02": {
+    "path": "/assets/tarot-egypt/generated/hero-02.webp",
+    "width": 1440,
+    "height": 810,
+    "bytes": 116228,
+    "sha256": "24e7352f0a228a0a7f23632a56fea8abf37a6d2bb9cc036ad7f8fccacb709f9e",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "hero-03": {
+    "path": "/assets/tarot-egypt/generated/hero-03.webp",
+    "width": 1440,
+    "height": 810,
+    "bytes": 114540,
+    "sha256": "349323761e27c023b2a351b80a31a2a44133d6fc31e513d3baaab162ac688f9c",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "hero-04": {
+    "path": "/assets/tarot-egypt/generated/hero-04.webp",
+    "width": 1440,
+    "height": 810,
+    "bytes": 131052,
+    "sha256": "d18fcbb8131cdb42bcfcb9ef55be075bc4fbc3afffd802f64b7f998e36db6ed3",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "hero-05": {
+    "path": "/assets/tarot-egypt/generated/hero-05.webp",
+    "width": 1440,
+    "height": 810,
+    "bytes": 115296,
+    "sha256": "e4bcce4671d610f5bb1886e3e614e1ab31d65762bd240ef2c8db810741b2ecfd",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "category-stones": {
+    "path": "/assets/tarot-egypt/generated/category-stones.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 122760,
+    "sha256": "24a9dfde991c0e1e0fa5bbded20ba8ff98c76af04970f216cd309568000d1f7d",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "category-bracelets": {
+    "path": "/assets/tarot-egypt/generated/category-bracelets.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 136862,
+    "sha256": "318e341ff865fb4bf7534f4dbf5979e03645cd3513ffcbcbd3e605e0a8f39e6c",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "category-jewelry": {
+    "path": "/assets/tarot-egypt/generated/category-jewelry.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 95134,
+    "sha256": "c197242bca52d0306cfedff82f12b04912d312a34def3b7de7eceaa25c35a9b2",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "category-incense": {
+    "path": "/assets/tarot-egypt/generated/category-incense.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 62376,
+    "sha256": "611da01f72c06ce7e8f842a5f3a11ad188f2924047aa44e2df4ccaa51b0e3022",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "category-oils": {
+    "path": "/assets/tarot-egypt/generated/category-oils.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 107132,
+    "sha256": "82cdb46b654725f6e487d24994e2f7174eaed132fdfebc45481c348b0dd98ce9",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "category-gifts": {
+    "path": "/assets/tarot-egypt/generated/category-gifts.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 128882,
+    "sha256": "fd347bddaa8f5861262bd0ec3314ba92a99cf8b2f785d277f2075f19a0d77fe8",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "category-decor": {
+    "path": "/assets/tarot-egypt/generated/category-decor.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 92804,
+    "sha256": "49e566f3e518536d11b6489e39ba84790656af5884bdc95e59d8a8a277074a83",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "editorial-story": {
+    "path": "/assets/tarot-egypt/generated/editorial-story.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 122652,
+    "sha256": "96150976d5d854fdf25ef9fc1a4a6552438a028b68c30ab089dd9f559e2fadfe",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "editorial-gifts": {
+    "path": "/assets/tarot-egypt/generated/editorial-gifts.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 96364,
+    "sha256": "d47f1f925f2131e27bb8c16f6f2bdc0f92ae153500f6c9ddd914d9243d2d6321",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "editorial-guide": {
+    "path": "/assets/tarot-egypt/generated/editorial-guide.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 72770,
+    "sha256": "47d49ab4ce91708faf2abb6fc816a23335f32eb0f5e5ebdbe5b6e4657b82348e",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "editorial-sessions": {
+    "path": "/assets/tarot-egypt/generated/editorial-sessions.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 102950,
+    "sha256": "b9eaec2f62b086ab2bd5effdaa322c1c8bb6963bea22b9ef8508f5aeb5f7d68d",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "editorial-ritual": {
+    "path": "/assets/tarot-egypt/generated/editorial-ritual.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 67604,
+    "sha256": "513af51235dea3658f4ab3ddaff1f5ddf65f4680d96a566cfbdf9643bd4cfb6f",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-001": {
+    "path": "/assets/tarot-egypt/generated/TE-001.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 103536,
+    "sha256": "c5abefb1ef26c1aea793e283fb6c0bcecb72b0fc4360349d8cab35332ac51981",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-003": {
+    "path": "/assets/tarot-egypt/generated/TE-003.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 82750,
+    "sha256": "16dedf986477fdce7b4c1f158fe788c78761fc05130221b2e04bef1d57695cd8",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-004": {
+    "path": "/assets/tarot-egypt/generated/TE-004.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 97810,
+    "sha256": "426ad9ef50b030ef88e74988380a63f1e4c5f6da46b137b88768d731319327c3",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-005": {
+    "path": "/assets/tarot-egypt/generated/TE-005.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 103778,
+    "sha256": "5794209f39690672c20e909426b04f71538e57ecc96719230ccebf464b4ef977",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-010": {
+    "path": "/assets/tarot-egypt/generated/TE-010.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 87966,
+    "sha256": "ee9d5510b5724e8b3d1e12da45909da61d893f5736edf4c4451df1e5c74cb3e6",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-014": {
+    "path": "/assets/tarot-egypt/generated/TE-014.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 76676,
+    "sha256": "d87ff3e35e611018b367dfdd29fbdbec8a880f28df1e7aa6c5b3a1b8b185711a",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-024": {
+    "path": "/assets/tarot-egypt/generated/TE-024.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 69114,
+    "sha256": "12cc9c068f2d337b0ac2a04668d7915ba019c715272310c800649c607b53bcc2",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-035": {
+    "path": "/assets/tarot-egypt/generated/TE-035.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 87204,
+    "sha256": "4930049b45857a206267d6894c216dbd276573e8219c0f4464b50e4659d1f3cf",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "TE-040": {
+    "path": "/assets/tarot-egypt/generated/TE-040.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 127044,
+    "sha256": "5cb7da7a925761b3f6f13800282e81f1c3c7ee739eba97cead0497469135343d",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-amethyst-bracelet": {
+    "path": "/assets/tarot-egypt/generated/feature-amethyst-bracelet.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 86926,
+    "sha256": "989dc8e5c544aa5b71f47df9c2e9cc3f0e967f9dbfd8eb48c867d077b51fd861",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-rose-pendant": {
+    "path": "/assets/tarot-egypt/generated/feature-rose-pendant.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 81138,
+    "sha256": "f70985ee9e3d416f78c25c30200c95cf239cb6c9c5dc1fc6c61a57fd590654bb",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-citrine-bracelet": {
+    "path": "/assets/tarot-egypt/generated/feature-citrine-bracelet.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 76860,
+    "sha256": "4802f0aed626b59e389940a715a09d77b80e68767e485beb298c0e41107f286b",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-black-jewelry": {
+    "path": "/assets/tarot-egypt/generated/feature-black-jewelry.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 99906,
+    "sha256": "6771a8e023747c6d1e88a90ee7145b0f0b0b4a3a8b5a99f1d5f9e88bc188d9f1",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-tarot": {
+    "path": "/assets/tarot-egypt/generated/feature-tarot.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 107862,
+    "sha256": "a84edd99b1558f2d3161fb4cbdcfee6ba8f2923a3364793ff2499ccb0f1326e0",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-rose-collection": {
+    "path": "/assets/tarot-egypt/generated/feature-rose-collection.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 121644,
+    "sha256": "a55a1dc2e85c2c18a40f7ee32c8280ded1bcf8cd33d44b828b255a57ce985fe7",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-gift-box": {
+    "path": "/assets/tarot-egypt/generated/feature-gift-box.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 97798,
+    "sha256": "40e5357744d1ae9b57c833b3e783592843b551ec49d6dcfc985b2e490190145e",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-quartz-pendant": {
+    "path": "/assets/tarot-egypt/generated/feature-quartz-pendant.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 69976,
+    "sha256": "8924ecc0f6313773904534dd6d48549a55b8ef8ebc6df19a7276908ec38bb461",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  },
+  "feature-crystal-display": {
+    "path": "/assets/tarot-egypt/generated/feature-crystal-display.webp",
+    "width": 800,
+    "height": 800,
+    "bytes": 92804,
+    "sha256": "49e566f3e518536d11b6489e39ba84790656af5884bdc95e59d8a8a277074a83",
+    "source": "AI-generated editorial imagery; not verified merchandise"
+  }
+}

@@ -1,0 +1,3 @@
+/** @type {import('next').NextConfig} */
+const nextConfig={reactStrictMode:true,images:{unoptimized:true},serverExternalPackages:['node:sqlite'],poweredByHeader:false,async redirects(){return [{source:'/:locale(ar|en)/preview/tarot-egypt/:path*',destination:'/:locale/tarot-egypt/:path*',permanent:false},{source:'/:locale(ar|en)/studio/tarot-egypt',destination:'/:locale/tarot-egypt/admin',permanent:false}]},async headers(){return [{source:'/:path*',headers:[{key:'X-Content-Type-Options',value:'nosniff'},{key:'Referrer-Policy',value:'no-referrer'},{key:'X-Frame-Options',value:'DENY'}]}]}};
+export default nextConfig;
