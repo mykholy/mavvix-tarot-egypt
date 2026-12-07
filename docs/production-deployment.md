@@ -1,5 +1,5 @@
 # Production deployment — Forge site 3540526
-Use Forge's deployment orchestration; this repository does not create its own releases. Node 22.16+ (under 23), PM2, port 8007. Keep the existing database path unchanged, absolute and external to the site/release directories. Use /home/forge/tarot-egypt-storage/tarot-egypt.sqlite only if it is the actual persistent location. Configure the actual HTTPS origin and private admin credentials. Nginx proxies to 127.0.0.1:8007. One fork process, no second daemon. Never keep TAROT_ALLOW_EMPTY_DB in the recurring environment.
+Use Forge's deployment orchestration; this repository does not create its own releases. Node 22.13+ (under 23); CI includes the production version 22.14.0, PM2, port 8007. Keep the existing database path unchanged, absolute and external to the site/release directories. Use /home/forge/tarot-egypt-storage/tarot-egypt.sqlite only if it is the actual persistent location. Configure the actual HTTPS origin and private admin credentials. Nginx proxies to 127.0.0.1:8007. One fork process, no second daemon. Never keep TAROT_ALLOW_EMPTY_DB in the recurring environment.
 ## Standard Forge checkout (the existing git pull template)
 ```bash
 set -Eeuo pipefail
@@ -30,3 +30,5 @@ bash scripts/forge-deploy.sh start
 ```
 Build and preflight before stopping the previous process; migrate with all writers stopped, then activate and start. There is brief downtime; do not call this zero downtime. PM2's cwd is the resolved release directory. Forge handles release retention. If a rollback is needed, restart PM2 from the selected release after checking database compatibility. Never restore an old backup over newer customer writes. No automated DB rollback.
 For a truly new store only, supply TAROT_ALLOW_EMPTY_DB=1 for the first deployment, remove immediately afterward. Existing DB without recognized seed markers is refused; inspect a copy rather than reseeding. The migration makes an online verified backup, checks integrity and preserves configuration and existing protected row counts. Off-site encrypted backup and retention must be set independently. Future schema/config migrations must be reviewed, versioned and tested; a successful CI does not prove production backup or cutover.
+
+The migration uses the native node:sqlite backup API when available, otherwise SQLite VACUUM INTO with a bound destination path and read-only source. Both paths verify the resulting database and compare protected state. No raw WAL file copying is used. Node 22.14.0 can deploy without upgrading Node across the server.
