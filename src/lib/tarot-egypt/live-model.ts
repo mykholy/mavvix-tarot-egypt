@@ -87,6 +87,9 @@ export const adminActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('save'),revision:z.number().int().nonnegative(),config:configSchema}).strict(),
  z.object({action:z.literal('status'),reference:z.string().regex(/^TE-[OB]-[A-F0-9]{16}$/),status:z.enum(['pending','confirmed','processing','shipped','completed','cancelled'])}).strict(),
  z.object({action:z.literal('paymentStatus'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/),status:z.enum(['pending','verified'])}).strict(),
+ z.object({action:z.literal('orderDetails'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/)}).strict(),
+ z.object({action:z.literal('orderNote'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/),note:z.string().trim().min(1).max(2000)}).strict(),
+ z.object({action:z.literal('customerTag'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/),tag:z.enum(['standard','vip','followup'])}).strict(),
  z.object({action:z.literal('analytics'),days:z.union([z.literal(7),z.literal(30),z.literal(90)])}).strict(),
  z.object({action:z.literal('read'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional(),kind:z.enum(['order','booking']).optional()}).strict()
 ]);
