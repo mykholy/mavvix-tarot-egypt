@@ -82,6 +82,30 @@ try{
  await successful(operator,{action:'status',reference:vOrder.receipt.reference,status:'cancelled'});const vRestored=(await successful(operator,{action:'read'})).config.products.find(p=>p.id===vProduct.id);assert.deepEqual(vRestored.variations.items.map(v=>v.stock),[2,3]);
  await page.goto(p+'/products/'+vProduct.id);const variantBuy=page.getByRole('button',{name:'Add to bag',exact:true});assert.ok(await variantBuy.isDisabled());await page.getByLabel('Variation',{exact:true}).selectOption('large-v');assert.ok(await variantBuy.isEnabled());await variantBuy.click();await page.getByRole('dialog').getByText('Size: Large',{exact:true}).waitFor();await page.getByRole('dialog').getByRole('button',{name:'Decrease'}).click();assert.deepEqual(errors,[]);pass('Dynamic variations: option selection, server prices, independent stock, active-order protection and exact restock');
 
+ const staffPw=randomUUID()+randomUUID();
+ const orderStaff=await successful(operator,{action:'staffCreate',name:'QA Orders',email:'orders@example.invalid',role:'orders',password:staffPw});
+ const financeStaff=await successful(operator,{action:'staffCreate',name:'QA Finance',email:'finance@example.invalid',role:'finance',password:staffPw});
+ const supportStaff=await successful(operator,{action:'staffCreate',name:'QA Support',email:'support@example.invalid',role:'support',password:staffPw});
+ const accountList=await successful(operator,{action:'staffList'});assert.equal(accountList.accounts.length,3);assert.ok(accountList.accounts.every(x=>!('password_hash' in x)&&!('salt' in x)));
+ assert.equal((await api(visitor,{action:'staffList'})).status(),401);
+ const orderCtx=await browser.newContext({baseURL:base}),financeCtx=await browser.newContext({baseURL:base}),supportCtx=await browser.newContext({baseURL:base});
+ const staffPage=await orderCtx.newPage();await staffPage.goto(a);await staffPage.locator('input[name=email]').fill('orders@example.invalid');await staffPage.locator('input[name=password]').fill(staffPw);await staffPage.getByRole('button',{name:'Sign in',exact:true}).click();await staffPage.getByRole('heading',{name:'Staff workspace'}).waitFor();await staffPage.getByText(first.receipt.reference,{exact:true}).waitFor();
+ await successful(financeCtx,{action:'login',email:'finance@example.invalid',password:staffPw});await successful(supportCtx,{action:'login',email:'support@example.invalid',password:staffPw});
+ const orderListing=await successful(orderCtx,{action:'staffRead'});assert.ok(orderListing.records.every(x=>x.kind==='order'));assert.ok(!('config' in orderListing));
+ const financeListing=await successful(financeCtx,{action:'staffRead'});assert.ok(financeListing.records.every(x=>!('customer' in x.payload)&&!('address' in x.payload)));assert.equal((await successful(financeCtx,{action:'staffRead',query:person.name})).total,0);
+ for(const ctx of [orderCtx,financeCtx,supportCtx]){assert.equal((await api(ctx,{action:'read'})).status(),403);assert.equal((await api(ctx,{action:'staffList'})).status(),403);assert.equal((await api(ctx,{action:'analytics',days:30})).status(),403);assert.equal((await ctx.request.get('/api/tarot-egypt/media/library',{headers:{Cookie:await cookies(ctx)}})).status(),401);}
+ const staffRef=first.receipt.reference;
+ assert.equal((await api(orderCtx,{action:'paymentStatus',reference:staffRef,status:'verified'})).status(),403);
+ assert.equal((await api(orderCtx,{action:'status',reference:bookingRef,status:'confirmed'})).status(),403);
+ assert.equal((await api(supportCtx,{action:'status',reference:staffRef,status:'confirmed'})).status(),403);
+ assert.equal((await api(financeCtx,{action:'orderDetails',reference:staffRef})).status(),403);
+ const updatedByStaff=await successful(orderCtx,{action:'status',reference:staffRef,status:'confirmed'});assert.deepEqual(updatedByStaff,{ok:true});
+ assert.deepEqual(await successful(financeCtx,{action:'paymentStatus',reference:staffRef,status:'verified'}),{ok:true});
+ await successful(financeCtx,{action:'paymentStatus',reference:staffRef,status:'pending'});
+ await successful(operator,{action:'staffUpdate',id:financeStaff.id,role:'support'});assert.equal((await api(financeCtx,{action:'staffRead'})).status(),401);
+ await successful(operator,{action:'staffUpdate',id:orderStaff.id,active:false});assert.equal((await api(orderCtx,{action:'staffRead'})).status(),401);
+ await successful(operator,{action:'staffUpdate',id:supportStaff.id,password:randomUUID()+randomUUID()});assert.equal((await api(supportCtx,{action:'staffRead'})).status(),401);
+ const audit=await successful(operator,{action:'staffAudit'});assert.ok(audit.events.some(x=>x.actorId===orderStaff.id&&x.action==='status:confirmed'));assert.ok(audit.events.some(x=>x.actorId===financeStaff.id&&x.action==='payment:verified'));pass('RBAC: isolated staff interface, order-only search, finance redaction, forbidden operations, role/password/disable session revocation and mutation audit');
  await successful(operator,{action:'logout'});assert.equal((await api(operator,{action:'read'})).status(),401);
  await new Promise(res=>{server.once('exit',res);server.kill()});server=start();await ready();
  const restart=await browser.newContext({baseURL:base});const login=await restart.newPage();await login.goto(a);await login.locator('input[name=email]').fill(email);await login.locator('input[name=password]').fill(password);await login.getByRole('button',{name:'Sign in',exact:true}).click();await login.getByRole('heading',{name:'Overview'}).waitFor();const stored=await successful(restart,{action:'read'});assert.ok(stored.records.some(x=>x.reference===ref)&&stored.records.some(x=>x.reference===bookingRef));assert.equal(stored.config.announcement.en,'Updated');assert.equal(stored.config.products.length,49);assert.equal(stored.config.products.find(p=>p.id==='te-001').price,61500);assert.equal(stored.config.products.find(p=>p.id==='te-001').stock,0);assert.equal(stored.config.articles.length,7);assert.ok(!stored.config.articles.some(x=>x.id==='session-guide'));pass('Real server restart preserves orders, bookings, inventory and settings; logout revokes session');
