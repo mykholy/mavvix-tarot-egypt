@@ -11,7 +11,15 @@ const unique=<T>(values:T[])=>new Set(values).size===values.length;
 export const windowSchema=z.object({start:clock,end:clock}).strict().refine(v=>v.start<v.end);
 const windows=z.array(windowSchema).max(12).refine(v=>v.every((a,i)=>v.every((b,j)=>i===j||a.end<=b.start||b.end<=a.start)));
 export const categorySchema=z.object({id:slug,name:tr,image:imageId.nullable(),visible:z.boolean()}).strict();
-export const productSchema=z.object({id:slug,category:slug,name:tr,description:longText,price:price.nullable(),stock:z.number().int().min(0).max(100000),image:imageId.nullable(),visible:z.boolean(),featured:z.boolean(),requestOnly:z.boolean().optional(),illustrativeImage:z.boolean().optional()}).strict();
+export const variantSchema=z.object({id:slug,sku:z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/),options:z.record(slug,slug),price,stock:z.number().int().min(0).max(100000),image:imageId.nullable(),visible:z.boolean()}).strict();
+const variantAttributeSchema=z.object({id:slug,name:tr,values:z.array(z.object({id:slug,name:tr}).strict()).min(1).max(20).refine(v=>unique(v.map(x=>x.id)))}).strict();
+export const variationsSchema=z.object({attributes:z.array(variantAttributeSchema).min(1).max(6).refine(v=>unique(v.map(x=>x.id))),items:z.array(variantSchema).max(250).refine(v=>unique(v.map(x=>x.id))&&unique(v.map(x=>x.sku.toLowerCase())))}).strict().superRefine((v,ctx)=>{
+ const keys=v.attributes.map(a=>a.id);const seen=new Set<string>();
+ for(const item of v.items){const valid=Object.keys(item.options).length===keys.length&&v.attributes.every(a=>a.values.some(x=>x.id===item.options[a.id]));if(!valid)ctx.addIssue({code:'custom',message:'Invalid variation options: '+item.id});const key=keys.map(k=>item.options[k]).join('|');if(seen.has(key))ctx.addIssue({code:'custom',message:'Duplicate variation combination'});seen.add(key);}
+});
+export type LiveVariant=z.infer<typeof variantSchema>;
+export type LiveVariations=z.infer<typeof variationsSchema>;
+export const productSchema=z.object({variations:variationsSchema.optional(),id:slug,category:slug,name:tr,description:longText,price:price.nullable(),stock:z.number().int().min(0).max(100000),image:imageId.nullable(),visible:z.boolean(),featured:z.boolean(),requestOnly:z.boolean().optional(),illustrativeImage:z.boolean().optional()}).strict();
 export const serviceSchema=z.object({id:slug,name:tr,description:longText,price:price.nullable(),duration:z.number().int().min(15).max(240),image:imageId.nullable(),visible:z.boolean()}).strict();
 export const slideSchema=z.object({id:slug,title:tr,description:longText,cta:tr,route:z.enum(['shop','sessions','about','guide']),image:imageId.nullable(),art:z.enum(['hero-01','hero-02','hero-03','hero-04','hero-05']),visible:z.boolean()}).strict();
 const social=z.object({label:z.string().trim().min(1).max(30),url:z.url().refine(v=>v.startsWith('https://'))}).strict();
@@ -25,12 +33,15 @@ export const paymentSettingsSchema=z.object({whatsapp:z.boolean(),instapay:z.boo
 export const configSchema=z.object({payment:paymentSettingsSchema.optional(),brand:tr,headline:tr,intro:longText,announcement:tr,logo:imageId.nullable(),primary:z.string().regex(/^#[a-f0-9]{6}$/i),accent:z.string().regex(/^#[a-f0-9]{6}$/i),surface:z.string().regex(/^#[a-f0-9]{6}$/i),whatsapp:z.string().regex(/^\d{8,15}$/).or(z.literal('')),phone:z.string().max(30),email:z.email().or(z.literal('')),address:longText,social:z.array(social).max(10),shipping:price,shippingEnabled:z.boolean(),slides:z.array(slideSchema).max(12).refine(v=>unique(v.map(x=>x.id))),autoplay:z.boolean(),categories:z.array(categorySchema).max(100).refine(v=>unique(v.map(x=>x.id))),products:z.array(productSchema).max(1000).refine(v=>unique(v.map(x=>x.id))),services:z.array(serviceSchema).max(100).refine(v=>unique(v.map(x=>x.id))),week:z.array(windows).length(7),exceptions:z.array(z.object({date,windows}).strict()).max(365).refine(v=>unique(v.map(x=>x.date))),step:z.number().int().min(15).max(120),bookingHorizon:z.number().int().min(1).max(180),zodiac:z.array(zodiacSchema).max(12).refine(v=>unique(v.map(x=>x.id))).optional(),blocks:z.array(blockSchema).max(24).refine(v=>unique(v.map(x=>x.id))),articles:z.array(articleSchema).max(100).refine(v=>unique(v.map(x=>x.id))).optional(),faq:z.array(faqSchema).max(50).refine(v=>unique(v.map(x=>x.id))),orderThankYou:longText,bookingThankYou:longText,privacy:longText,terms:longText}).strict().superRefine((c,ctx)=>{
  if(c.payment?.whatsapp&&!c.whatsapp)ctx.addIssue({code:'custom',message:'WhatsApp payment requires a contact number'});
  if(c.payment?.instapay&&!c.payment.instapayAddress)ctx.addIssue({code:'custom',message:'InstaPay requires a payment address'});
- for(const p of c.products){if(!c.categories.some(x=>x.id===p.category)){ctx.addIssue({code:'custom',message:'Unknown product category: '+p.id});}if(p.visible&&(p.price===null||!p.image||!p.description.ar||!p.description.en||!c.categories.some(x=>x.id===p.category&&x.visible)))ctx.addIssue({code:'custom',message:'Published product requires price, image, description and active category: '+p.id});}
+ const allSkus=c.products.flatMap(p=>(p.variations?.items??[]).map(v=>v.sku.toLowerCase()));if(!unique(allSkus))ctx.addIssue({code:'custom',message:'Duplicate variation SKU'});
+ for(const p of c.products){if(!c.categories.some(x=>x.id===p.category)){ctx.addIssue({code:'custom',message:'Unknown product category: '+p.id});}if(p.visible&&((p.variations?!p.variations.items.some(v=>v.visible):p.price===null)||!p.image||!p.description.ar||!p.description.en||!c.categories.some(x=>x.id===p.category&&x.visible)))ctx.addIssue({code:'custom',message:'Published product requires price, image, description and active category: '+p.id});}
  for(const a of c.articles??[])if(a.visible&&(!a.excerpt.ar||!a.excerpt.en||!a.body.ar||!a.body.en))ctx.addIssue({code:'custom',message:'Published article requires bilingual content: '+a.id});
  for(const s of c.services)if(s.visible&&(s.price===null||!s.description.ar||!s.description.en))ctx.addIssue({code:'custom',message:'Published service requires price and description: '+s.id});
 });
 export type LiveConfig=z.infer<typeof configSchema>;
 export type LiveProduct=z.infer<typeof productSchema>;
+export function variantLabel(p:LiveProduct,v:LiveVariant,locale:'ar'|'en'){return (p.variations?.attributes??[]).map(a=>a.name[locale]+': '+(a.values.find(x=>x.id===v.options[a.id])?.name[locale]??'')).join(' / ');}
+export function productStock(p:LiveProduct){return p.variations?p.variations.items.filter(v=>v.visible).reduce((n,v)=>n+v.stock,0):p.stock;}
 export type LiveService=z.infer<typeof serviceSchema>;
 export type LiveSlide=z.infer<typeof slideSchema>;
 const t=(ar:string,en:string)=>({ar,en});
@@ -77,7 +88,7 @@ const phone=z.string().max(32).transform(normalizePhone).pipe(z.string().regex(/
 const contact=z.object({name:z.string().trim().min(2).max(120),phone,email:z.email().max(160).or(z.literal('')),notes:z.string().trim().max(1500),consent:z.literal(true)}).strict();
 const address=z.object({country:z.string().trim().min(2).max(80),governorate:z.string().trim().min(2).max(100),city:z.string().trim().min(2).max(100),street:z.string().trim().min(3).max(180),building:z.string().trim().min(1).max(60),floor:z.string().trim().max(40),apartment:z.string().trim().max(40),landmark:z.string().trim().max(200)}).strict();
 export const publicActionSchema=z.discriminatedUnion('action',[
- z.object({action:z.literal('checkout'),id:z.uuid(),customer:contact,address,paymentMethod:paymentMethodSchema.optional(),items:z.array(z.object({id:slug,quantity:z.number().int().min(1).max(50)}).strict()).min(1).max(50).refine(v=>unique(v.map(x=>x.id)))}).strict(),
+ z.object({action:z.literal('checkout'),id:z.uuid(),customer:contact,address,paymentMethod:paymentMethodSchema.optional(),items:z.array(z.object({id:slug,variantId:slug.optional(),quantity:z.number().int().min(1).max(50)}).strict()).min(1).max(50).refine(v=>unique(v.map(x=>x.id+':'+(x.variantId??''))))}).strict(),
  z.object({action:z.literal('book'),id:z.uuid(),service:slug,date,slot:clock,customer:contact}).strict(),
  z.object({action:z.literal('track'),reference:z.string().trim().toUpperCase().regex(/^TE-[OB]-[A-F0-9]{16}$/),phone}).strict(),
  z.object({action:z.literal('availability'),service:slug,date}).strict()
@@ -96,7 +107,7 @@ export const adminActionSchema=z.discriminatedUnion('action',[
 export type AdminAction=z.infer<typeof adminActionSchema>;
 export type OrderStatus='pending'|'confirmed'|'processing'|'shipped'|'completed'|'cancelled';
 export type LiveRecord={reference:string;kind:'order'|'booking';createdAt:string;updatedAt:string;status:OrderStatus;payload:Record<string,unknown>};
-export function publicConfig(c:LiveConfig):LiveConfig{return {...c,products:c.products.filter(p=>p.visible),services:c.services.filter(s=>s.visible),categories:c.categories.filter(s=>s.visible),slides:c.slides.filter(s=>s.visible),articles:(c.articles??[]).filter(a=>a.visible),week:c.week,exceptions:c.exceptions};}
+export function publicConfig(c:LiveConfig):LiveConfig{return {...c,products:c.products.filter(p=>p.visible).map(p=>{if(!p.variations)return p;const items=p.variations.items.filter(v=>v.visible);return {...p,price:items.length?Math.min(...items.map(v=>v.price)):null,stock:productStock(p),variations:{...p.variations,items}};}),services:c.services.filter(s=>s.visible),categories:c.categories.filter(s=>s.visible),slides:c.slides.filter(s=>s.visible),articles:(c.articles??[]).filter(a=>a.visible),week:c.week,exceptions:c.exceptions};}
 export function minutes(s:string){const [h,m]=s.split(':').map(Number);return h*60+m;}
 export function cairoNow(now=new Date()){const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);const get=(key:string)=>p.find(x=>x.type===key)?.value??'';return {date:get('year')+'-'+get('month')+'-'+get('day'),time:get('hour')+':'+get('minute')};}
 export function allowedSlots(config:LiveConfig,service:LiveService,date:string,reserved:{start:number;end:number}[],now=new Date()){
