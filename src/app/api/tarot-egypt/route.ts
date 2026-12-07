@@ -28,7 +28,7 @@ export async function POST(request:NextRequest){
  const staff=staffActionSchema.safeParse(raw);if(staff.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&staff.data.action!=='staffRead')return json({error:'forbidden'},403);const result=manageStaff(staff.data,actor);return json(result,'error'in result?409:200);}
  const admin=adminActionSchema.safeParse(raw);if(admin.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&!staffCan(actor.role,admin.data.action,'reference'in admin.data?admin.data.reference:undefined))return json({error:'forbidden'},403);const result=mutateAdmin(admin.data,actor);if('error'in result)return json(result,409);if(actor.role!=='owner'&&['status','paymentStatus'].includes(admin.data.action))return json({ok:true});return json(result);}
  const parsed=publicActionSchema.safeParse(raw);if(!parsed.success)return json({error:'invalid'},422);
- const limit=parsed.data.action==='availability'?120:parsed.data.action==='track'?12:10;
+ const limit=parsed.data.action==='availability'?120:parsed.data.action==='track'?12:parsed.data.action==='quote'?60:10;
  if(!checkRateLimit('tarot-live:'+parsed.data.action+':'+key,limit).allowed)return json({error:'rateLimit'},429);
  const result=mutatePublic(parsed.data);return json(result,'error'in result?result.error==='notFound'?404:409:200);
  }catch{return json({error:'unavailable'},503);}
