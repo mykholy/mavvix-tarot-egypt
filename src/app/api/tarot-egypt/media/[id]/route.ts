@@ -1,11 +1,11 @@
 import {NextRequest,NextResponse} from 'next/server';
-import {liveEnabled,adminValid,ADMIN_COOKIE,storeMedia,readMedia} from '@/lib/tarot-egypt/live-store';
+import {liveEnabled,adminValid,ADMIN_COOKIE,storeMedia,readMedia,listMedia} from '@/lib/tarot-egypt/live-store';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 const json=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 export async function GET(request:NextRequest,{params}:{params:Promise<{id:string}>}){
  if(!liveEnabled())return json({error:'notFound'},404);
- try{const {id}=await params;const bytes=readMedia(id,adminValid(request.cookies.get(ADMIN_COOKIE)?.value));return bytes?new NextResponse(Buffer.from(bytes),{headers:{'Content-Type':'image/webp','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):json({error:'notFound'},404);}catch{return json({error:'unavailable'},503);}
+ try{const {id}=await params;const authenticated=adminValid(request.cookies.get(ADMIN_COOKIE)?.value);if(id==='library'){if(!authenticated)return json({error:'unauthorized'},401);const page=Number(request.nextUrl.searchParams.get('page')??'1');if(!Number.isSafeInteger(page)||page<1||page>100000)return json({error:'invalid'},422);return json(listMedia(page));}const bytes=readMedia(id,authenticated);return bytes?new NextResponse(Buffer.from(bytes),{headers:{'Content-Type':'image/webp','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):json({error:'notFound'},404);}catch{return json({error:'unavailable'},503);}
 }
 export async function POST(request:NextRequest,{params}:{params:Promise<{id:string}>}){
  if(!liveEnabled()||(await params).id!=='upload')return json({error:'notFound'},404);

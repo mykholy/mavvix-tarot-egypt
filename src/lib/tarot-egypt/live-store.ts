@@ -74,18 +74,20 @@ export function adminLogout(token:string|undefined){if(token&&/^[a-f0-9]{64}$/.t
 function reserved(d:DatabaseSync,date:string){return d.prepare("SELECT payload FROM tarot_requests WHERE kind='booking' AND status!='cancelled' AND json_extract(payload,'$.date')=?").all(date).map(x=>{const p=JSON.parse(String(x.payload));return {start:minutes(p.slot),end:minutes(p.slot)+p.duration};});}
 function images(c:LiveConfig){return [c.logo,...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.map(x=>x.image),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).map(x=>x.image),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
 export function storeMedia(bytes:Uint8Array){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}return id;});}
+export function listMedia(page:number){const d=db();const total=Number(d.prepare('SELECT count(*) AS n FROM tarot_media').get()?.n);const pages=Math.max(1,Math.ceil(total/24));const current=Math.min(page,pages);const used=new Set(images(read(d).config));const rows=d.prepare('SELECT id,created_at,length(bytes) AS size FROM tarot_media ORDER BY created_at DESC,id DESC LIMIT 24 OFFSET ?').all((current-1)*24);return {page:current,pages,total,items:rows.map(row=>({id:String(row.id),createdAt:String(row.created_at),size:Number(row.size),used:used.has(String(row.id))}))};}
 export function readMedia(id:string,admin=false){if(!/^[a-f0-9]{64}$/.test(id)||(!admin&&!images(getPublic()).includes(id)))return null;return db().prepare('SELECT bytes FROM tarot_media WHERE id=?').get(id)?.bytes as Uint8Array|undefined;}
 export function mutatePublic(a:PublicAction){
- if(a.action==='track'){const row=db().prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,total:x.payload.total,shipping:x.payload.shipping})}};}
+ if(a.action==='track'){const row=db().prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'})}};}
  if(a.action==='availability'){const d=db(),c=read(d).config,s=c.services.find(v=>v.id===a.service);return {slots:s?allowedSlots(c,s,a.date,reserved(d,a.date)):[]};}
  return transaction(d=>{
  const fingerprint=hash(JSON.stringify(a));const previous=d.prepare('SELECT * FROM tarot_requests WHERE request_id=?').get(a.id);
- if(previous){if(previous.fingerprint!==fingerprint)return {error:'conflict'};const x=rowRecord(previous);return {receipt:{reference:x.reference,status:x.status,kind:x.kind,createdAt:x.createdAt,...(x.kind==='order'?{subtotal:x.payload.subtotal,total:x.payload.total,shipping:x.payload.shipping}:{date:x.payload.date,slot:x.payload.slot})},config:publicConfig(read(d).config)};}
+ if(previous){if(previous.fingerprint!==fingerprint)return {error:'conflict'};const x=rowRecord(previous);return {receipt:{reference:x.reference,status:x.status,kind:x.kind,createdAt:x.createdAt,...(x.kind==='order'?{subtotal:x.payload.subtotal,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'}:{date:x.payload.date,slot:x.payload.slot})},config:publicConfig(read(d).config)};}
  const {revision,config:c}=read(d);const now=new Date().toISOString();const kind=a.action==='checkout'?'order':'booking';let payload:Record<string,unknown>;
  if(a.action==='checkout'){
+  const paymentMethod=a.paymentMethod??'confirm';if((paymentMethod==='whatsapp'&&!c.payment?.whatsapp)||(paymentMethod==='instapay'&&!c.payment?.instapay))return {error:'paymentUnavailable'};
   const lines=[];for(const line of a.items){const p=c.products.find(x=>x.id===line.id&&x.visible);if(!p||p.price===null||(!p.requestOnly&&p.stock<line.quantity))return {error:'stock'};lines.push({id:p.id,name:p.name,quantity:line.quantity,unitPrice:p.price,reservedStock:!p.requestOnly});}
   const subtotal=lines.reduce((s,p)=>s+p.unitPrice*p.quantity,0),shipping=c.shippingEnabled?c.shipping:null;
-  payload={customer:a.customer,address:a.address,items:lines,subtotal,shipping,total:shipping===null?null:subtotal+shipping};
+  payload={customer:a.customer,address:a.address,items:lines,subtotal,shipping,total:shipping===null?null:subtotal+shipping,paymentMethod,paymentStatus:'pending'};
   for(const line of lines)if(line.reservedStock)c.products.find(x=>x.id===line.id)!.stock-=line.quantity;
   write(d,revision,c);
  }else{
@@ -95,7 +97,7 @@ export function mutatePublic(a:PublicAction){
  const reference='TE-'+(kind==='order'?'O':'B')+'-'+randomBytes(8).toString('hex').toUpperCase();
  d.prepare('INSERT INTO tarot_requests VALUES(?,?,?,?,?,?,?,?,?)').run(reference,a.id,fingerprint,kind,now,now,'pending',hash(a.customer.phone),JSON.stringify(payload));
  d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(reference,'pending',now);
- return {receipt:{reference,status:'pending',kind,createdAt:now,...(kind==='order'?{subtotal:payload.subtotal,total:payload.total,shipping:payload.shipping}:{date:payload.date,slot:payload.slot})},config:publicConfig(c)};
+ return {receipt:{reference,status:'pending',kind,createdAt:now,...(kind==='order'?{subtotal:payload.subtotal,total:payload.total,shipping:payload.shipping,paymentMethod:payload.paymentMethod,paymentStatus:payload.paymentStatus}:{date:payload.date,slot:payload.slot})},config:publicConfig(c)};
  });
 }
 function orderDetails(d:DatabaseSync,reference:string){const row=d.prepare("SELECT * FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};const phoneHash=String(row.phone_hash);const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(status='completed'),0) AS completed,coalesce(sum(status='cancelled'),0) AS cancelled FROM tarot_requests WHERE phone_hash=? AND kind='order'").get(phoneHash)!;const history=d.prepare("SELECT reference,status,created_at FROM tarot_requests WHERE phone_hash=? AND kind='order' ORDER BY created_at DESC LIMIT 50").all(phoneHash).map(x=>({reference:String(x.reference),status:String(x.status),createdAt:String(x.created_at)}));const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({status:String(x.status),at:String(x.at)}));const notes=d.prepare('SELECT id,note,at FROM tarot_order_notes WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({id:Number(x.id),note:String(x.note),at:String(x.at)}));const tag=String(d.prepare('SELECT tag FROM tarot_customer_tags WHERE phone_hash=?').get(phoneHash)?.tag??'standard');return {stats:{total:Number(stats.total),completed:Number(stats.completed),cancelled:Number(stats.cancelled)},history,events,notes,tag};}
@@ -116,9 +118,14 @@ export function mutateAdmin(a:AdminAction){
  }
  const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=?').get(a.reference);if(!row)return {error:'notFound'};
  const record=rowRecord(row);
+ if(a.action==='paymentStatus'){
+  if(record.kind!=='order'||record.status==='cancelled'||(a.status==='verified'&&(record.status==='pending'||typeof record.payload.total!=='number')))return {error:'paymentTransition'};
+  const now=new Date().toISOString();const payload={...record.payload,paymentStatus:a.status,paymentVerifiedAt:a.status==='verified'?now:null};d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify(payload),now,a.reference);return {ok:true};
+ }
  const transitions:Record<string,string[]> = record.kind==='order'?{pending:['confirmed','cancelled'],confirmed:['processing','cancelled'],processing:['shipped','completed','cancelled'],shipped:['completed','cancelled']}:{pending:['confirmed','cancelled'],confirmed:['completed','cancelled']};
  if(!transitions[record.status]?.includes(a.status))return {error:'transition'};
  if(a.status==='cancelled'&&record.kind==='order'){
+  if(record.payload.paymentStatus==='verified')return {error:'paymentTransition'};
   for(const line of record.payload.items as {id:string;quantity:number;reservedStock?:boolean}[]){if(line.reservedStock===false)continue;const p=current.config.products.find(p=>p.id===line.id);if(p){if(p.stock+line.quantity>100000)return {error:'stockLimit'};p.stock+=line.quantity;}}
   write(d,current.revision,current.config);
  }

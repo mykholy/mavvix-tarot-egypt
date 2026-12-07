@@ -1,0 +1,3 @@
+# Manual payment operations
+
+WhatsApp and InstaPay are optional manual payment preferences, disabled until configured by the owner. Checkout does not initiate a transfer, capture funds or prove payment. Confirm final order details and shipping before asking the customer to transfer. Only verify payment after checking the bank receipt independently; verification can be reversed but this is not a refund. Verified orders cannot be cancelled until verification is reversed after appropriate reconciliation. No provider API, bank credentials or automatic reconciliation are included. Existing orders default to confirm/pending.
