@@ -11,3 +11,5 @@ body{background:#F7F2E9;color:#241D2C}
 [dir="ltr"] .font-serif,.font-display{font-family:var(--font-display)}
 :focus-visible{outline:2px solid #806335;outline-offset:2px}img{max-width:100%}section{scroll-margin-top:92px}a,button{-webkit-tap-highlight-color:transparent}button:disabled{cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+@keyframes te-banner-enter{from{opacity:.25;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
