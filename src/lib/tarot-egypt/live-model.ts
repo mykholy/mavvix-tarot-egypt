@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {richContentSchema} from './rich-content';
+import {wysiwygSchema} from './wysiwyg-model';
 import {couponSchema,promotionSettingsSchema} from './promotion-model';
 import {categories,brandProfile,tarotDefaults} from './content';
 export const tr=z.object({ar:z.string().trim().min(1).max(180),en:z.string().trim().min(1).max(180)}).strict();
@@ -33,13 +34,13 @@ export const productDetailsSchema=z.object({
 }).strict();
 export type ProductDetails=z.infer<typeof productDetailsSchema>;
 export const emptyProductDetails=():ProductDetails=>({gallery:[],video:null,highlights:[],specifications:[],care:{ar:'',en:''},faq:[],related:[],crossSell:[]});
-export const productSchema=z.object({richDescription:richContentSchema.optional(),details:productDetailsSchema.optional(),variations:variationsSchema.optional(),id:slug,category:slug,name:tr,description:longText,price:price.nullable(),stock:z.number().int().min(0).max(100000),image:imageId.nullable(),visible:z.boolean(),featured:z.boolean(),requestOnly:z.boolean().optional(),illustrativeImage:z.boolean().optional()}).strict();
+export const productSchema=z.object({wysiwygDescription:wysiwygSchema.optional(),richDescription:richContentSchema.optional(),details:productDetailsSchema.optional(),variations:variationsSchema.optional(),id:slug,category:slug,name:tr,description:longText,price:price.nullable(),stock:z.number().int().min(0).max(100000),image:imageId.nullable(),visible:z.boolean(),featured:z.boolean(),requestOnly:z.boolean().optional(),illustrativeImage:z.boolean().optional()}).strict();
 export const serviceSchema=z.object({id:slug,name:tr,description:longText,price:price.nullable(),duration:z.number().int().min(15).max(240),image:imageId.nullable(),visible:z.boolean()}).strict();
 export const slideSchema=z.object({id:slug,title:tr,description:longText,cta:tr,route:z.enum(['shop','sessions','about','guide']),image:imageId.nullable(),art:z.enum(['hero-01','hero-02','hero-03','hero-04','hero-05']),visible:z.boolean()}).strict();
 const social=z.object({label:z.string().trim().min(1).max(30),url:z.url().refine(v=>v.startsWith('https://'))}).strict();
 export const blockSchema=z.object({id:slug,title:tr,description:longText,visible:z.boolean(),image:imageId.nullable().optional(),cta:tr.optional(),route:z.enum(['shop','sessions','about','guide','track','gifts','journal','contact']).optional()}).strict();
 export const zodiacSchema=z.object({id:slug,name:tr,period:tr,description:longText,stone:longText,image:imageId.nullable()}).strict();
-export const articleSchema=z.object({richBody:richContentSchema.optional(),id:slug,title:tr,category:z.enum(['stones','style','gifts','ritual','zodiac','sessions']),art:z.enum(['editorial-guide','feature-amethyst-bracelet','editorial-gifts','category-incense','category-oils','category-jewelry','feature-rose-collection','editorial-sessions']),excerpt:longText,body:longText,image:imageId.nullable(),visible:z.boolean()}).strict();
+export const articleSchema=z.object({wysiwygBody:wysiwygSchema.optional(),richBody:richContentSchema.optional(),id:slug,title:tr,category:z.enum(['stones','style','gifts','ritual','zodiac','sessions']),art:z.enum(['editorial-guide','feature-amethyst-bracelet','editorial-gifts','category-incense','category-oils','category-jewelry','feature-rose-collection','editorial-sessions']),excerpt:longText,body:longText,image:imageId.nullable(),visible:z.boolean()}).strict();
 const faqSchema=z.object({id:slug,question:tr,answer:longText}).strict();
 export const paymentMethodSchema=z.enum(['confirm','whatsapp','instapay']);
 export type PaymentMethod=z.infer<typeof paymentMethodSchema>;
