@@ -1,0 +1,2 @@
+# Catalog admin workspace
+Product management now displays status/inventory summary cards and a paginated visual catalog, with category, status and name/ID/SKU filtering. Only the selected product's editor is mounted, reducing the size of the interactive DOM for large catalogs. Existing draft and global save/revision checks remain authoritative. Creating a product opens its editor immediately. This is client-side pagination over the existing owner snapshot, not server-side large-catalog pagination; the existing 1,000-product schema limit remains.
