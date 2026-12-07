@@ -1,11 +1,32 @@
 # Production deployment — Forge site 3540526
-Node 22.16+ (under 23), PM2, port 8007, site directory /home/forge/tarot-egypt.mavvix.com. Configure the persistent SQLite path /home/forge/tarot-egypt-storage/tarot-egypt.sqlite and the actual HTTPS origin in the site's .env; keep the same path as the existing live DB, never create a replacement. Protect .env (0600), DB (0600), storage (0700). Use a dedicated Git checkout on main and configure Nginx to proxy to 127.0.0.1:8007. No second Forge daemon or cluster workers.
-Deploy only after CI passes:
+Use Forge's deployment orchestration; this repository does not create its own releases. Node 22.16+ (under 23), PM2, port 8007. Keep the existing database path unchanged, absolute and external to the site/release directories. Use /home/forge/tarot-egypt-storage/tarot-egypt.sqlite only if it is the actual persistent location. Configure the actual HTTPS origin and private admin credentials. Nginx proxies to 127.0.0.1:8007. One fork process, no second daemon. Never keep TAROT_ALLOW_EMPTY_DB in the recurring environment.
+## Standard Forge checkout (the existing git pull template)
 ```bash
 set -Eeuo pipefail
 cd /home/forge/tarot-egypt.mavvix.com
-git pull --ff-only origin main
-bash scripts/forge-deploy.sh
+exec 9>/home/forge/.tarot-egypt-deploy.lock
+flock -n 9
+# Stop before editing the live checkout or .next directory.
+if pm2 describe site-3540526 >/dev/null 2>&1; then pm2 stop site-3540526; fi
+git pull --ff-only origin "${FORGE_SITE_BRANCH:-main}"
+bash scripts/forge-deploy.sh prepare
+bash scripts/forge-deploy.sh migrate
+bash scripts/forge-deploy.sh start
 ```
-For a genuinely new store only, run once with TAROT_ALLOW_EMPTY_DB=1 before bash scripts/forge-deploy.sh. Do not put this flag in the recurring deployment or .env. Existing data must be restored/cut over first. The script archives the exact commit, builds without the production DB, preflights the database while the old site is still live, stops the existing PM2 workers, runs db:migrate (which includes seeds), verifies backups/integrity and preserved config/row counts, starts one fork worker, and checks local readiness. There is brief planned downtime. No automated rollback or deletion of DB/releases/backups. On migration/readiness failure inspect logs; never restore a backup over new customer writes. Stop all other writers and do not run two writable copies. Existing databases without the two known seed markers require a separately reviewed migration on a copy; no automatic reseeding. CI tests first and repeated migration against temporary SQLite, including owner edits, removed product and order data.
-Backups are local; configure encrypted off-site copies and retention independently. Changes to future schema/config versions must remain additive or be explicitly reviewed, versioned and tested on a copy. The script does not verify GitHub checks itself or guarantee zero downtime.
+This has downtime during the build. Do not use this template on a Forge native release site.
+## Forge native releases (only when enabled)
+Ensure .env is shared by Forge and every release, with persistent database outside the site. Use Forge macros in its editor, not in a normal shell:
+```bash
+$CREATE_RELEASE()
+set -Eeuo pipefail
+cd "$FORGE_RELEASE_DIRECTORY"
+exec 9>/home/forge/.tarot-egypt-deploy.lock
+flock -n 9
+bash scripts/forge-deploy.sh prepare
+bash scripts/forge-deploy.sh stop
+bash scripts/forge-deploy.sh migrate
+$ACTIVATE_RELEASE()
+bash scripts/forge-deploy.sh start
+```
+Build and preflight before stopping the previous process; migrate with all writers stopped, then activate and start. There is brief downtime; do not call this zero downtime. PM2's cwd is the resolved release directory. Forge handles release retention. If a rollback is needed, restart PM2 from the selected release after checking database compatibility. Never restore an old backup over newer customer writes. No automated DB rollback.
+For a truly new store only, supply TAROT_ALLOW_EMPTY_DB=1 for the first deployment, remove immediately afterward. Existing DB without recognized seed markers is refused; inspect a copy rather than reseeding. The migration makes an online verified backup, checks integrity and preserves configuration and existing protected row counts. Off-site encrypted backup and retention must be set independently. Future schema/config migrations must be reviewed, versioned and tested; a successful CI does not prove production backup or cutover.

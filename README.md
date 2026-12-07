@@ -23,7 +23,7 @@ Do not use an empty DB for the paid client if the old installation already conta
 
 ## Forge
 
-Create an independent Node application site and configure the HTTPS domain, persistent storage and env values before deployment. Build using npm ci --include=dev, npm run test:media, npm run build. Run Next.js with the assigned Forge port via its process manager. Ensure the application user owns its storage directory (0700) and database (0600). Enable HTTPS and trusted proxy rate limiting. Verify public pages, admin, upload, checkout, booking and tracking after deployment. The site records order/booking requests; online payment capture is not implemented. Final brand, domain, prices and availability require owner confirmation.
+Create an independent Node application site and configure the HTTPS domain, persistent storage and env values before deployment. Build using npm ci --include=dev, npm run test:media, npm run build. Use the standard checkout or native Forge release script in docs/production-deployment.md. Run Next.js as one PM2 fork worker with the assigned Forge port; do not create separate releases outside Forge. Ensure the application user owns its storage directory (0700) and database (0600). Enable HTTPS and trusted proxy rate limiting. Verify public pages, admin, upload, checkout, booking and tracking after deployment. The site records order/booking requests; online payment capture is not implemented. Final brand, domain, prices and availability require owner confirmation.
 
 ## Repository transfer
 
