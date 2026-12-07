@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
-import {liveEnabled,adminValid,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin} from '@/lib/tarot-egypt/live-store';
+import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin} from '@/lib/tarot-egypt/live-store';
 import {publicActionSchema,adminActionSchema} from '@/lib/tarot-egypt/live-model';
 import {z} from 'zod';
 export const runtime='nodejs';
@@ -24,7 +24,7 @@ export async function POST(request:NextRequest){
   const response=json({ok:true});response.cookies.set(ADMIN_COOKIE,session,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:8*3600,path:'/'});return response;
  }
  if(action==='logout'){adminLogout(token);const response=json({ok:true});response.cookies.set(ADMIN_COOKIE,'',{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:0,path:'/'});return response;}
- const admin=adminActionSchema.safeParse(raw);if(admin.success){if(!adminValid(token))return json({error:'unauthorized'},401);const result=mutateAdmin(admin.data);return json(result,'error'in result?409:200);}
+ const admin=adminActionSchema.safeParse(raw);if(admin.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);const result=mutateAdmin(admin.data,actor);return json(result,'error'in result?result.error==='forbidden'?403:409:200);}
  const parsed=publicActionSchema.safeParse(raw);if(!parsed.success)return json({error:'invalid'},422);
  const limit=parsed.data.action==='availability'?120:parsed.data.action==='track'?12:10;
  if(!checkRateLimit('tarot-live:'+parsed.data.action+':'+key,limit).allowed)return json({error:'rateLimit'},429);

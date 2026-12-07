@@ -1,6 +1,6 @@
 import {notFound} from 'next/navigation';
 import {cookies} from 'next/headers';
-import {liveEnabled,getPublic,getAdmin,adminValid,ADMIN_COOKIE} from '@/lib/tarot-egypt/live-store';
+import {liveEnabled,getPublic,getAdmin,adminActor,ADMIN_COOKIE} from '@/lib/tarot-egypt/live-store';
 import {LiveStorefront} from '@/components/tarot-egypt/LiveStorefront';
 import {AdminLogin,LiveAdmin} from '@/components/tarot-egypt/LiveAdmin';
 import type {Metadata} from 'next';
@@ -15,7 +15,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
 }
 export default async function Page({params}:Props){
  const {locale,path=[]}=await params;if(!liveEnabled()||(locale!=='ar'&&locale!=='en'))notFound();
- if(path.length===1&&path[0]==='admin'){const token=(await cookies()).get(ADMIN_COOKIE)?.value;return adminValid(token)?<LiveAdmin locale={locale} initial={getAdmin()}/>:<AdminLogin locale={locale}/>;}
+ if(path.length===1&&path[0]==='admin'){const token=(await cookies()).get(ADMIN_COOKIE)?.value;const actor=adminActor(token);return actor?<LiveAdmin locale={locale} initial={getAdmin(actor)}/>:<AdminLogin locale={locale}/>;}
  const config=getPublic();
  if(path.length>2||(path.length===1&&!['shop','sessions','about','guide','track','privacy','terms','gifts','journal','faq','contact'].includes(path[0]))||(path.length===2&&!(path[0]==='products'&&config.products.some(x=>x.id===path[1])||path[0]==='collections'&&config.categories.some(x=>x.id===path[1])||path[0]==='journal'&&config.articles?.some(x=>x.id===path[1]))))notFound();
  return <LiveStorefront key={locale+'/'+path.join('/')} locale={locale} initial={config} path={path}/>;

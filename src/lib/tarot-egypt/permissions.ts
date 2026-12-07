@@ -1,0 +1,11 @@
+export const roles=['manager','editor','operator','analyst'] as const;
+export type StaffRole=typeof roles[number];
+export type Role='owner'|StaffRole;
+export type Permission='analytics'|'orders'|'bookings'|'catalog'|'content'|'schedule'|'media'|'settings'|'payments'|'team';
+export const permissions:Record<Role,readonly Permission[]>={owner:['analytics','orders','bookings','catalog','content','schedule','media','settings','payments','team'],manager:['analytics','orders','bookings','catalog','content','schedule','media','payments'],editor:['content','media'],operator:['orders','bookings'],analyst:['analytics']};
+export type Actor={id:string;email:string;name:string;role:Role};
+export const can=(actor:Actor,permission:Permission)=>permissions[actor.role].includes(permission);
+export const tabPermission:Record<string,Permission>={overview:'analytics',analytics:'analytics',orders:'orders',bookings:'bookings',products:'catalog',categories:'catalog',services:'catalog',schedule:'schedule',brand:'content',slides:'content',sections:'content',zodiac:'content',articles:'content',faq:'content',settings:'settings',media:'media',team:'team'};
+export const fieldPermission:Record<string,Permission>={products:'catalog',categories:'catalog',services:'catalog',week:'schedule',exceptions:'schedule',step:'schedule',bookingHorizon:'schedule',brand:'content',headline:'content',intro:'content',announcement:'content',logo:'content',primary:'content',accent:'content',surface:'content',slides:'content',autoplay:'content',blocks:'content',articles:'content',zodiac:'content',faq:'content',whatsapp:'settings',phone:'settings',email:'settings',address:'settings',social:'settings',shipping:'settings',shippingEnabled:'settings',orderThankYou:'settings',bookingThankYou:'settings',privacy:'settings',terms:'settings',payment:'settings'};
+export type StaffAccount={id:string;email:string;name:string;role:StaffRole;enabled:boolean;createdAt:string};
+export type MediaItem={id:string;name:string;alt:string;folder:string;bytes:number;createdAt:string;used:boolean};
