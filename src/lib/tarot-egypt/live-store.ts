@@ -1,4 +1,6 @@
 import 'server-only';
+import {ensureMediaTables,organizeMedia} from './media-store';
+import type {MediaAction,MediaListing} from './media-model';
 import {ensureReviewTables,reviewAction} from './review-store';
 import type {ReviewAction} from './review-model';
 import {pricePromotion} from './promotion-model';
@@ -40,6 +42,7 @@ function db(){
  `);
  ensureStaffTables(d);
  ensureReviewTables(d);
+ ensureMediaTables(d);
  d.exec('BEGIN IMMEDIATE');
  try{
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
@@ -85,7 +88,16 @@ export function manageStaff(a:StaffAction,actor:AdminActor){const s=secret();if(
 function reserved(d:DatabaseSync,date:string){return d.prepare("SELECT payload FROM tarot_requests WHERE kind='booking' AND status!='cancelled' AND json_extract(payload,'$.date')=?").all(date).map(x=>{const p=JSON.parse(String(x.payload));return {start:minutes(p.slot),end:minutes(p.slot)+p.duration};});}
 function images(c:LiveConfig){return [c.logo,...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.flatMap(x=>[x.image,...(x.details?.gallery??[]),...(x.variations?.items??[]).map(v=>v.image)]),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).map(x=>x.image),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
 export function storeMedia(bytes:Uint8Array){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}return id;});}
-export function listMedia(page:number){const d=db();const total=Number(d.prepare('SELECT count(*) AS n FROM tarot_media').get()?.n);const pages=Math.max(1,Math.ceil(total/24));const current=Math.min(page,pages);const used=new Set(images(read(d).config));const rows=d.prepare('SELECT id,created_at,length(bytes) AS size FROM tarot_media ORDER BY created_at DESC,id DESC LIMIT 24 OFFSET ?').all((current-1)*24);return {page:current,pages,total,items:rows.map(row=>({id:String(row.id),createdAt:String(row.created_at),size:Number(row.size),used:used.has(String(row.id))}))};}
+export function manageMedia(a:MediaAction,actor:AdminActor){return transaction(d=>organizeMedia(d,a,actor));}
+export function listMedia(page:number,folder='all',query=''):MediaListing{
+ const d=db(),used=new Set(images(read(d).config));
+ const where=" WHERE (?='all' OR (?='unassigned' AND md.folder_id IS NULL) OR md.folder_id=?) AND (?='' OR instr(lower(coalesce(md.title,'')),lower(?))>0 OR instr(m.id,lower(?))>0)";
+ const args=[folder,folder,folder,query,query,query];const from=' FROM tarot_media m LEFT JOIN tarot_media_metadata md ON md.media_id=m.id';
+ const total=Number(d.prepare('SELECT count(*) AS n'+from+where).get(...args)?.n),pages=Math.max(1,Math.ceil(total/24)),current=Math.min(page,pages);
+ const rows=d.prepare('SELECT m.id,m.created_at,length(m.bytes) AS size,md.folder_id,coalesce(md.title,\'\') AS title'+from+where+' ORDER BY m.created_at DESC,m.id DESC LIMIT 24 OFFSET ?').all(...args,(current-1)*24);
+ const folders=d.prepare('SELECT f.id,f.name,count(md.media_id) AS n FROM tarot_media_folders f LEFT JOIN tarot_media_metadata md ON md.folder_id=f.id GROUP BY f.id ORDER BY f.name').all().map(row=>({id:String(row.id),name:String(row.name),count:Number(row.n)}));
+ return {page:current,pages,total,folders,items:rows.map(row=>({id:String(row.id),createdAt:String(row.created_at),size:Number(row.size),used:used.has(String(row.id)),folderId:row.folder_id===null?null:String(row.folder_id),title:String(row.title)}))};
+}
 export function readMedia(id:string,admin=false){if(!/^[a-f0-9]{64}$/.test(id)||(!admin&&!images(getPublic()).includes(id)))return null;return db().prepare('SELECT bytes FROM tarot_media WHERE id=?').get(id)?.bytes as Uint8Array|undefined;}
 function cartLines(c:LiveConfig,items:Extract<PublicAction,{action:'quote'}>['items']){
   const lines=[];for(const line of items){const p=c.products.find(x=>x.id===line.id&&x.visible);if(!p)return {error:'stock'};const v=p.variations?.items.find(v=>v.id===line.variantId&&v.visible);if((p.variations&&!v)||(!p.variations&&line.variantId))return {error:'variantUnavailable'};const unitPrice=v?v.price:p.price,stock=v?v.stock:p.stock;if(unitPrice===null||(!p.requestOnly&&stock<line.quantity))return {error:'stock'};const name=v?{ar:p.name.ar+' — '+variantLabel(p,v,'ar'),en:p.name.en+' — '+variantLabel(p,v,'en')}:p.name;lines.push({id:p.id,category:p.category,name,quantity:line.quantity,unitPrice,reservedStock:!p.requestOnly,...(v?{variantId:v.id,sku:v.sku,variantOptions:v.options}: {})});}

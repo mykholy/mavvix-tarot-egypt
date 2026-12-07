@@ -1,0 +1,2 @@
+# Organized media library
+Owner-only folders, searchable titles and media IDs, upload directly from the library, and non-destructive folder removal. Folder metadata is independent of immutable content-addressed image IDs, so moving/renaming a file never changes product references. Existing images remain unassigned until organized. Folder removal detaches images, never deletes bytes. Physical deletion is intentionally deferred until unsaved draft/reference and retention policies are established. Single-level folders only. All operations audited.

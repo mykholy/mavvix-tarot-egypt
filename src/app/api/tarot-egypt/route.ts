@@ -1,8 +1,9 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
-import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews} from '@/lib/tarot-egypt/live-store';
+import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews,manageMedia} from '@/lib/tarot-egypt/live-store';
 import {publicActionSchema,adminActionSchema} from '@/lib/tarot-egypt/live-model';
 import {z} from 'zod';
+import {mediaActionSchema} from '@/lib/tarot-egypt/media-model';
 import {reviewActionSchema} from '@/lib/tarot-egypt/review-model';
 import {staffActionSchema,staffCan} from '@/lib/tarot-egypt/staff-model';
 export const runtime='nodejs';
@@ -26,6 +27,7 @@ export async function POST(request:NextRequest){
   const response=json({ok:true});response.cookies.set(ADMIN_COOKIE,session,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:8*3600,path:'/'});return response;
  }
  if(action==='logout'){adminLogout(token);const response=json({ok:true});response.cookies.set(ADMIN_COOKIE,'',{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:0,path:'/'});return response;}
+ const media=mediaActionSchema.safeParse(raw);if(media.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner')return json({error:'forbidden'},403);const result=manageMedia(media.data,actor);return json(result,'error'in result?409:200);}
  const review=reviewActionSchema.safeParse(raw);if(review.success){const a=review.data;let actor;if(a.action==='reviewsModerateList'||a.action==='reviewModerate'){actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner')return json({error:'forbidden'},403);}else if(!checkRateLimit('tarot-reviews:'+a.action+':'+key,a.action==='reviewSubmit'?5:120).allowed)return json({error:'rateLimit'},429);const result=manageReviews(a,actor??undefined);return json(result,'error'in result?result.error==='notFound'?404:409:200);}
  const staff=staffActionSchema.safeParse(raw);if(staff.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&staff.data.action!=='staffRead')return json({error:'forbidden'},403);const result=manageStaff(staff.data,actor);return json(result,'error'in result?409:200);}
  const admin=adminActionSchema.safeParse(raw);if(admin.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&!staffCan(actor.role,admin.data.action,'reference'in admin.data?admin.data.reference:undefined))return json({error:'forbidden'},403);const result=mutateAdmin(admin.data,actor);if('error'in result)return json(result,409);if(actor.role!=='owner'&&['status','paymentStatus'].includes(admin.data.action))return json({ok:true});return json(result);}
