@@ -29,8 +29,15 @@ cd "$RELEASE"
 npm ci --include=dev
 npm run test:media
 npm run typecheck
-env MAVVIX_TAROT_DB_PATH="$RELEASE/.build-only.sqlite" MAVVIX_TAROT_LIVE=disabled npm run build
+chmod 600 "$SITE/.env"
 ln -s "$SITE/.env" "$RELEASE/.env"
+# Forge .env is the source of truth; stale inherited variables must not override it.
+unset TAROT_PUBLIC_ORIGIN MAVVIX_TAROT_DB_PATH MAVVIX_TAROT_ADMIN_EMAIL MAVVIX_TAROT_ADMIN_PASSWORD MAVVIX_TAROT_LIVE
+# Even if a future static route initializes storage during build, it can only use a disposable file.
+env MAVVIX_TAROT_DB_PATH="$RELEASE/.build-only.sqlite" npm run build
+rm -f "$RELEASE/.build-only.sqlite" "$RELEASE/.build-only.sqlite-wal" "$RELEASE/.build-only.sqlite-shm"
+# Fail configuration and known-database checks while the old process is still serving.
+npm run db:migrate -- --preflight
 
 # The old site is still running until the release is built.
 # Stop all workers before the database backup/migration.
@@ -54,7 +61,7 @@ if pm2 describe "$PM2_NAME" >/dev/null 2>&1; then pm2 delete "$PM2_NAME"; fi
 pm2 start "$CONF"
 ready=0
 for attempt in $(seq 1 40); do
-  if curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/ar/tarot-egypt" && curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/en/tarot-egypt/admin"; then ready=1; break; fi
+  if curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/ar/tarot-egypt" && curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/en/tarot-egypt/admin" && curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/sitemap.xml"; then ready=1; break; fi
   sleep 2
 done
 if [[ "$ready" != 1 ]]; then

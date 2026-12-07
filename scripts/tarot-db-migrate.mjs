@@ -14,8 +14,9 @@ const database=process.env.MAVVIX_TAROT_DB_PATH;
 const fail=message=>{throw Error(message)};
 if(!database||!isAbsolute(database))fail('Set MAVVIX_TAROT_DB_PATH to an absolute persistent SQLite path.');
 const file=resolve(database);
-const rel=relative(process.cwd(),file);
-if(!rel.startsWith('../')&&!isAbsolute(rel))fail('Database must be outside the application release.');
+const forbidden=[process.cwd(),'/home/forge/tarot-egypt.mavvix.com','/home/forge/tarot-egypt-releases'];
+function outside(path){for(const root of forbidden){const rel=relative(root,path);if(rel===''||!rel.startsWith('../')&&!isAbsolute(rel))fail('Database must be outside the application checkout and releases.');}}
+outside(file);
 if(process.env.MAVVIX_TAROT_LIVE==='disabled')fail('The application must be enabled for migration.');
 if(!existsSync('.next/BUILD_ID'))fail('Run npm run build before db:migrate.');
 const [major,minor]=process.versions.node.split('.').map(Number);
@@ -24,7 +25,8 @@ const existing=existsSync(file);
 if(!existing&&process.env.TAROT_ALLOW_EMPTY_DB!=='1')fail('Database missing. Restore the real database; allow initialization only for an intentionally new store.');
 if(existing&&(!statSync(file).isFile()||statSync(file).size===0))fail('Existing database is empty or not a regular file; inspect manually.');
 mkdirSync(dirname(file),{recursive:true,mode:0o700});
-if(realpathSync(dirname(file))===realpathSync(process.cwd()))fail('Database directory must be external.');
+outside(resolve(realpathSync(dirname(file)),file.split('/').pop()));if(existing)outside(realpathSync(file));
+const origin=process.env.TAROT_PUBLIC_ORIGIN;let url;try{url=new URL(origin??'')}catch{fail('Set TAROT_PUBLIC_ORIGIN.');}if(url.origin!==origin||!(url.protocol==='https:'||url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)))fail('TAROT_PUBLIC_ORIGIN must be an HTTPS origin without a trailing slash (loopback HTTP only for tests).');
 const table=(d,name)=>!!d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 const count=(d,name)=>Number(d.prepare('SELECT count(*) AS n FROM "'+name+'"').get().n);
 function integrity(d){const result=d.prepare('PRAGMA integrity_check').all();if(result.length!==1||Object.values(result[0])[0]!=='ok')fail('SQLite integrity check failed.');if(d.prepare('PRAGMA foreign_key_check').all().length)fail('SQLite foreign key check failed.');}
@@ -36,6 +38,7 @@ function snapshot(d){
  const counts=Object.fromEntries(protectedTables.filter(name=>table(d,name)).map(name=>[name,count(d,name)]));
  return {revision:Number(config.revision),digest:createHash('sha256').update(String(config.document)).digest('hex'),counts};
 }
+if(process.argv.includes('--preflight')){if(existing){const d=new DatabaseSync(file,{readOnly:true});try{snapshot(d)}finally{d.close()}}console.log('Database preflight passed.');process.exit(0);}
 let before=null;
 if(existing){
  const source=new DatabaseSync(file,{readOnly:true});

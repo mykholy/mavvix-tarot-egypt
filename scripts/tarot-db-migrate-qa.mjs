@@ -11,6 +11,7 @@ function success(result){assert.equal(result.status,0,result.stderr+'\n'+result.
 try{
  assert.notEqual(run().status,0);assert.equal(readdirSync(dir).length,0);
  success(run('1'));
+ const preflight=spawnSync(process.execPath,['scripts/tarot-db-migrate.mjs','--preflight'],{env,encoding:'utf8',timeout:15000});success(preflight);assert.equal(readdirSync(dir).filter(x=>x==='backups').length,0);
  let d=new DatabaseSync(file);
  const original=d.prepare('SELECT revision,document FROM tarot_config WHERE id=1').get();const config=JSON.parse(original.document);config.announcement.en='Owner edited announcement';config.products[0].price=12345;config.products.pop();d.prepare('UPDATE tarot_config SET revision=?,document=? WHERE id=1').run(Number(original.revision)+1,JSON.stringify(config));
  const before=d.prepare('SELECT revision,document FROM tarot_config WHERE id=1').get();
