@@ -1,4 +1,5 @@
-import {DatabaseSync,backup} from 'node:sqlite';
+import * as sqlite from 'node:sqlite';
+const {DatabaseSync}=sqlite;
 import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,statSync,mkdirSync,chmodSync,realpathSync,openSync,closeSync} from 'node:fs';
 import {dirname,isAbsolute,resolve,relative,join} from 'node:path';
@@ -20,7 +21,7 @@ outside(file);
 if(process.env.MAVVIX_TAROT_LIVE==='disabled')fail('The application must be enabled for migration.');
 if(!existsSync('.next/BUILD_ID'))fail('Run npm run build before db:migrate.');
 const [major,minor]=process.versions.node.split('.').map(Number);
-if(major!==22||minor<16)fail('Node 22.16+ required for the SQLite online backup API.');
+if(major!==22||minor<13)fail('Node 22.13+ required for SQLite.');
 const existing=existsSync(file);
 if(!existing&&process.env.TAROT_ALLOW_EMPTY_DB!=='1')fail('Database missing. Restore the real database; allow initialization only for an intentionally new store.');
 if(existing&&(!statSync(file).isFile()||statSync(file).size===0))fail('Existing database is empty or not a regular file; inspect manually.');
@@ -47,7 +48,15 @@ if(existing){
   const folder=join(dirname(file),'backups');mkdirSync(folder,{recursive:true,mode:0o700});chmodSync(folder,0o700);
   const destination=join(folder,'pre-migrate-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomUUID()+'.sqlite');
   closeSync(openSync(destination,'wx',0o600));
-  await backup(source,destination);
+  if(typeof sqlite.backup==='function'){
+   await sqlite.backup(source,destination);
+   console.log('Backup method: native SQLite online backup');
+  }else{
+   // SQLite VACUUM INTO creates a transactionally consistent snapshot, including committed WAL data.
+   // The source is read-only and destination was exclusively created as an empty mode-0600 file.
+   source.prepare('VACUUM INTO ?').run(destination);
+   console.log('Backup method: SQLite VACUUM INTO (Node 22.13/22.14 compatibility)');
+  }
   chmodSync(destination,0o600);
   const saved=new DatabaseSync(destination,{readOnly:true});try{integrity(saved);const copy=snapshot(saved);if(JSON.stringify(copy)!==JSON.stringify(before))fail('Backup differs from pre-migration state. Stop all writers and retry.');}finally{saved.close();}
   console.log('Verified backup: '+destination);

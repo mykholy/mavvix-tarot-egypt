@@ -10,7 +10,7 @@ MODE="${1:-}"
 APP="$(pwd -P)"
 [[ "$APP" == "$SITE" || "$APP" == "$SITE"/releases/* ]] || { echo 'Run from the Forge checkout or its native release directory'; exit 1; }
 [[ -f "$APP/.env" ]] || { echo 'Missing .env; configure Forge shared environment first'; exit 1; }
-node -e 'const [a,b]=process.versions.node.split(".").map(Number);if(a!==22||b<16)process.exit(1)'
+node -e 'const [a,b]=process.versions.node.split(".").map(Number);if(a!==22||b<13)process.exit(1)'
 command -v pm2 >/dev/null
 # Next.js should read the current shared .env, not old variables from the deploy shell.
 unset TAROT_PUBLIC_ORIGIN MAVVIX_TAROT_DB_PATH MAVVIX_TAROT_ADMIN_EMAIL MAVVIX_TAROT_ADMIN_PASSWORD MAVVIX_TAROT_LIVE
