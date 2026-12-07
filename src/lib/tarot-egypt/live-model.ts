@@ -20,7 +20,19 @@ export const variationsSchema=z.object({attributes:z.array(variantAttributeSchem
 });
 export type LiveVariant=z.infer<typeof variantSchema>;
 export type LiveVariations=z.infer<typeof variationsSchema>;
-export const productSchema=z.object({variations:variationsSchema.optional(),id:slug,category:slug,name:tr,description:longText,price:price.nullable(),stock:z.number().int().min(0).max(100000),image:imageId.nullable(),visible:z.boolean(),featured:z.boolean(),requestOnly:z.boolean().optional(),illustrativeImage:z.boolean().optional()}).strict();
+export const productDetailsSchema=z.object({
+ gallery:z.array(imageId).max(10).refine(unique),
+ video:z.discriminatedUnion('provider',[z.object({provider:z.literal('youtube'),id:z.string().regex(/^[A-Za-z0-9_-]{11}$/)}).strict(),z.object({provider:z.literal('vimeo'),id:z.string().regex(/^[0-9]{6,15}$/)}).strict()]).nullable(),
+ highlights:z.array(tr).max(8),
+ specifications:z.array(z.object({id:slug,label:tr,value:tr}).strict()).max(20).refine(x=>unique(x.map(v=>v.id))),
+ care:longText,
+ faq:z.array(z.object({id:slug,question:tr,answer:longText}).strict()).max(15).refine(x=>unique(x.map(v=>v.id))),
+ related:z.array(slug).max(8).refine(unique),
+ crossSell:z.array(slug).max(6).refine(unique)
+}).strict();
+export type ProductDetails=z.infer<typeof productDetailsSchema>;
+export const emptyProductDetails=():ProductDetails=>({gallery:[],video:null,highlights:[],specifications:[],care:{ar:'',en:''},faq:[],related:[],crossSell:[]});
+export const productSchema=z.object({details:productDetailsSchema.optional(),variations:variationsSchema.optional(),id:slug,category:slug,name:tr,description:longText,price:price.nullable(),stock:z.number().int().min(0).max(100000),image:imageId.nullable(),visible:z.boolean(),featured:z.boolean(),requestOnly:z.boolean().optional(),illustrativeImage:z.boolean().optional()}).strict();
 export const serviceSchema=z.object({id:slug,name:tr,description:longText,price:price.nullable(),duration:z.number().int().min(15).max(240),image:imageId.nullable(),visible:z.boolean()}).strict();
 export const slideSchema=z.object({id:slug,title:tr,description:longText,cta:tr,route:z.enum(['shop','sessions','about','guide']),image:imageId.nullable(),art:z.enum(['hero-01','hero-02','hero-03','hero-04','hero-05']),visible:z.boolean()}).strict();
 const social=z.object({label:z.string().trim().min(1).max(30),url:z.url().refine(v=>v.startsWith('https://'))}).strict();
@@ -37,7 +49,7 @@ export const configSchema=z.object({promotions:promotionSettingsSchema.optional(
  if(c.payment?.whatsapp&&!c.whatsapp)ctx.addIssue({code:'custom',message:'WhatsApp payment requires a contact number'});
  if(c.payment?.instapay&&!c.payment.instapayAddress)ctx.addIssue({code:'custom',message:'InstaPay requires a payment address'});
  const allSkus=c.products.flatMap(p=>(p.variations?.items??[]).map(v=>v.sku.toLowerCase()));if(!unique(allSkus))ctx.addIssue({code:'custom',message:'Duplicate variation SKU'});
- for(const p of c.products){if(!c.categories.some(x=>x.id===p.category)){ctx.addIssue({code:'custom',message:'Unknown product category: '+p.id});}if(p.visible&&((p.variations?!p.variations.items.some(v=>v.visible):p.price===null)||!p.image||!p.description.ar||!p.description.en||!c.categories.some(x=>x.id===p.category&&x.visible)))ctx.addIssue({code:'custom',message:'Published product requires price, image, description and active category: '+p.id});}
+ for(const p of c.products){if(p.details&&[...p.details.related,...p.details.crossSell].some(id=>id===p.id))ctx.addIssue({code:'custom',message:'Self-referencing recommendation: '+p.id});if(!c.categories.some(x=>x.id===p.category)){ctx.addIssue({code:'custom',message:'Unknown product category: '+p.id});}if(p.visible&&((p.variations?!p.variations.items.some(v=>v.visible):p.price===null)||!p.image||!p.description.ar||!p.description.en||!c.categories.some(x=>x.id===p.category&&x.visible)))ctx.addIssue({code:'custom',message:'Published product requires price, image, description and active category: '+p.id});}
  for(const a of c.articles??[])if(a.visible&&(!a.excerpt.ar||!a.excerpt.en||!a.body.ar||!a.body.en))ctx.addIssue({code:'custom',message:'Published article requires bilingual content: '+a.id});
  for(const s of c.services)if(s.visible&&(s.price===null||!s.description.ar||!s.description.en))ctx.addIssue({code:'custom',message:'Published service requires price and description: '+s.id});
 });
