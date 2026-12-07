@@ -1,0 +1,2 @@
+# Structured rich content
+Optional bilingual rich blocks on products and articles. Supports headings, formatted text spans, ordered/unordered lists, quotes, media library image and caption, reorder/remove and live preview. Existing plain text remains intact as per-language fallback and SEO summary. No arbitrary HTML, script, inline CSS or external URL. Image references participate in existing private media authorization and save validation. This is a structured block editor, not a full WordPress WYSIWYG editor. New optional fields do not need reseeding or SQL data rewrite.

@@ -1,0 +1,14 @@
+import {z} from 'zod';
+const span=z.object({text:z.string().min(1).max(2000),bold:z.boolean().optional(),italic:z.boolean().optional()}).strict();
+const line=z.array(span).min(1).max(40);
+const imageId=z.string().regex(/^[a-f0-9]{64}$/);
+const heading=z.object({type:z.literal('heading'),level:z.union([z.literal(2),z.literal(3)]),text:z.string().trim().min(1).max(180)}).strict();
+const paragraph=z.object({type:z.literal('paragraph'),spans:line}).strict();
+const list=z.object({type:z.literal('list'),ordered:z.boolean(),items:z.array(z.string().trim().min(1).max(500)).min(1).max(20)}).strict();
+const quote=z.object({type:z.literal('quote'),text:z.string().trim().min(1).max(1500)}).strict();
+const image=z.object({type:z.literal('image'),image:imageId,alt:z.string().trim().min(1).max(180),caption:z.string().trim().max(300)}).strict();
+const doc=z.array(z.discriminatedUnion('type',[heading,paragraph,list,quote,image])).max(30).refine(blocks=>JSON.stringify(blocks).length<=24000,'Rich content too large');
+export const richContentSchema=z.object({ar:doc,en:doc}).strict();
+export type RichContent=z.infer<typeof richContentSchema>;
+export type RichBlock=RichContent['en'][number];
+export const richImages=(c:RichContent|undefined)=>c?([...c.ar,...c.en].flatMap(b=>b.type==='image'?[b.image]:[])):[];
