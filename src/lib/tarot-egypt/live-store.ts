@@ -25,8 +25,10 @@ function db(){
  if(!file||!isAbsolute(file))throw Error('Tarot requires a dedicated absolute persistent database path');
  mkdirSync(dirname(file),{recursive:true,mode:0o700});
  const d=new DatabaseSync(file);chmodSync(file,0o600);
- d.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
- CREATE TABLE IF NOT EXISTS tarot_config(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,document TEXT NOT NULL);
+ d.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
+ d.exec('BEGIN IMMEDIATE');
+ try{
+ d.exec(`CREATE TABLE IF NOT EXISTS tarot_config(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,document TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_requests(reference TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('order','booking')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL, phone_hash TEXT NOT NULL, payload TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS tarot_requests_kind ON tarot_requests(kind,created_at);
  CREATE INDEX IF NOT EXISTS tarot_requests_created ON tarot_requests(created_at);
@@ -38,13 +40,12 @@ function db(){
  CREATE TABLE IF NOT EXISTS tarot_promotion_uses(promotion_id TEXT NOT NULL,reference TEXT PRIMARY KEY REFERENCES tarot_requests(reference),created_at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS tarot_promotion_uses_rule ON tarot_promotion_uses(promotion_id);
  CREATE TABLE IF NOT EXISTS tarot_seed_history(version TEXT PRIMARY KEY,applied_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS tarot_schema_history(version TEXT PRIMARY KEY,applied_at TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_status_history(id INTEGER PRIMARY KEY AUTOINCREMENT,reference TEXT NOT NULL,status TEXT NOT NULL,at TEXT NOT NULL,FOREIGN KEY(reference) REFERENCES tarot_requests(reference));
  `);
  ensureStaffTables(d);
  ensureReviewTables(d);
  ensureMediaTables(d);
- d.exec('BEGIN IMMEDIATE');
- try{
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
  const version='editorial-catalog-v1';
  if(!d.prepare('SELECT 1 FROM tarot_seed_history WHERE version=?').get(version)){
@@ -63,6 +64,7 @@ function db(){
   d.prepare('UPDATE tarot_config SET revision=?,document=? WHERE id=1').run(Number(row.revision)+1,JSON.stringify(next));
   d.prepare('INSERT INTO tarot_seed_history VALUES(?,?)').run(launchVersion,new Date().toISOString());
  }
+ d.prepare('INSERT OR IGNORE INTO tarot_schema_history VALUES(?,?)').run('schema-v1',new Date().toISOString());
  d.exec('COMMIT');
  }catch(e){d.exec('ROLLBACK');d.close();throw e;}
  instance=d;return d;
