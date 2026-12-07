@@ -7,6 +7,9 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "db:migrate": "node scripts/tarot-db-migrate.mjs",
+    "db:seed": "node scripts/tarot-db-migrate.mjs",
+    "test:db": "node scripts/tarot-db-migrate-qa.mjs",
     "test:media": "node scripts/verify-tarot-generated-media.mjs",
     "test:e2e": "node scripts/tarot-live-qa.mjs"
   },

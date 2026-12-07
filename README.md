@@ -15,7 +15,7 @@ npm run build
 npm run start -- -p 3000
 ```
 
-Root redirects to /ar/tarot-egypt. English is /en/tarot-egypt; admin is /ar/tarot-egypt/admin. Legacy Tarot preview/studio URLs redirect to the corresponding live routes. All routes use the dedicated database. New empty DBs are initialized on first request; existing seed versions preserve owner edits. No general demo factory migration or seed command is needed.
+Root redirects to /ar/tarot-egypt. English is /en/tarot-egypt; admin is /ar/tarot-egypt/admin. Legacy Tarot preview/studio URLs redirect to the corresponding live routes. All routes use the dedicated database. New empty DBs are initialized on first request; existing seed versions preserve owner edits. For controlled deployments, use `npm run db:migrate` after building. It includes versioned idempotent seeds (the `db:seed` command is an alias); it refuses unknown/legacy databases and requires explicit authorization for a new database. See docs/production-deployment.md.
 
 ## Existing customer data and cutover
 
