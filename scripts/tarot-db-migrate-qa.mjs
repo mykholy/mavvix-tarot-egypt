@@ -16,7 +16,7 @@ try{
  const original=d.prepare('SELECT revision,document FROM tarot_config WHERE id=1').get();const config=JSON.parse(original.document);config.announcement.en='Owner edited announcement';config.products[0].price=12345;config.products.pop();d.prepare('UPDATE tarot_config SET revision=?,document=? WHERE id=1').run(Number(original.revision)+1,JSON.stringify(config));
  const before=d.prepare('SELECT revision,document FROM tarot_config WHERE id=1').get();
  d.prepare('INSERT INTO tarot_requests VALUES(?,?,?,?,?,?,?,?,?)').run('TE-O-1234567890123456','qa','qa','order','2026-01-01','2026-01-01','pending','qa',JSON.stringify({items:[],subtotal:0}));d.close();
- success(run());success(run());
+ const firstRepeat=run();success(firstRepeat);assert.match(firstRepeat.stdout,/Backup method: (native SQLite online backup|SQLite VACUUM INTO)/);success(run());
  d=new DatabaseSync(file,{readOnly:true});assert.deepEqual(d.prepare('SELECT revision,document FROM tarot_config WHERE id=1').get(),before);assert.equal(d.prepare('SELECT count(*) AS n FROM tarot_requests').get().n,1);assert.equal(d.prepare('SELECT count(*) AS n FROM tarot_seed_history').get().n,2);assert.equal(d.prepare('SELECT count(*) AS n FROM tarot_schema_history').get().n,1);d.close();
  assert.equal(readdirSync(join(dir,'backups')).filter(x=>x.endsWith('.sqlite')).length,2);
  d=new DatabaseSync(file);d.prepare("DELETE FROM tarot_seed_history WHERE version='launch-catalog-v1'").run();d.close();assert.notEqual(run().status,0);
