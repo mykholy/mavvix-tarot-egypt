@@ -9,12 +9,12 @@ const memory=new Map<string,number>();
 function read(key:string,kind:'session'|'local'){try{return Number((kind==='session'?sessionStorage:localStorage).getItem(key)||0)}catch{return memory.get(key)||0}}
 function write(key:string,kind:'session'|'local'){const now=Date.now();memory.set(key,now);try{(kind==='session'?sessionStorage:localStorage).setItem(key,String(now))}catch{}}
 export function AnnouncementBar({locale,base,banner,legacy}:{locale:Lang;base:string;banner?:Marketing['banner'];legacy:string}){
- const t=(a:string,e:string)=>tx(locale,a,e),[hidden,setHidden]=useState(false),key='te-banner-'+banner?.version;
- useEffect(()=>{setHidden(!!read(key,'session'))},[key]);
+ const t=(a:string,e:string)=>tx(locale,a,e),[dismissal,setDismissal]=useState<{key:string;hidden:boolean}|null>(null),key='te-banner-'+banner?.version;
+ useEffect(()=>{setDismissal({key,hidden:!!read(key,'session')})},[key]);
  if(!banner)return legacy?<div className="text-center bg-[var(--te-accent)] text-[#160F24] text-xs p-2">{legacy}</div>:null;
- if(hidden||!isScheduled(banner.schedule,Date.now()))return null;
+ if(dismissal?.key!==key||dismissal.hidden||!isScheduled(banner.schedule,Date.now()))return null;
  const color={gold:'bg-[#E4CA92] text-[#160F24]',dark:'bg-[#281B36] text-white',ivory:'bg-[#F7F2E9] text-[#53152D]'}[banner.style];
- return <div className={'relative px-10 py-2 text-center text-xs sm:text-sm '+color} data-testid="marketing-banner"><div className={'flex flex-wrap gap-x-3 gap-y-1 items-center justify-center '+(banner.motion?'motion-safe:animate-[te-banner-enter_.5s_ease-out]':'')}><span className="break-words min-w-0">{banner.message[locale]}</span>{banner.cta&&<Link href={base+'/'+banner.cta.target} className="inline-flex items-center gap-1 underline font-semibold">{banner.cta.label[locale]}<ArrowUpRight size={14}/></Link>}</div>{banner.dismissible&&<button type="button" className="absolute end-2 top-1/2 -translate-y-1/2 p-1" aria-label={t('إغلاق الإعلان','Dismiss announcement')} onClick={()=>{write(key,'session');setHidden(true)}}><X size={18}/></button>}</div>
+ return <div className={'relative px-10 py-2 text-center text-xs sm:text-sm '+color} data-testid="marketing-banner"><div className={'flex flex-wrap gap-x-3 gap-y-1 items-center justify-center '+(banner.motion?'motion-safe:animate-[te-banner-enter_.5s_ease-out]':'')}><span className="break-words min-w-0">{banner.message[locale]}</span>{banner.cta&&<Link href={base+'/'+banner.cta.target} className="inline-flex items-center gap-1 underline font-semibold">{banner.cta.label[locale]}<ArrowUpRight size={14}/></Link>}</div>{banner.dismissible&&<button type="button" className="absolute end-2 top-1/2 -translate-y-1/2 p-1" aria-label={t('إغلاق الإعلان','Dismiss announcement')} onClick={()=>{write(key,'session');setDismissal({key,hidden:true})}}><X size={18}/></button>}</div>
 }
 export function MarketingPopup({locale,base,popup,view,blocked}:{locale:Lang;base:string;popup?:Marketing['popup'];view:string;blocked:boolean}){
  const t=(a:string,e:string)=>tx(locale,a,e),dialog=useRef<HTMLDialogElement>(null),[visible,setVisible]=useState(false),key='te-popup-'+popup?.version;
