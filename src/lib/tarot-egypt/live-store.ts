@@ -9,7 +9,7 @@ import {campaignImages} from './campaign-model';
 import {shippingFor} from './shipping-model';
 import {ensureRecoveryTables,recoveryAction,completeRecovery} from './recovery-store';
 import type {RecoveryAction} from './recovery-model';
-import {ensureMediaTables,organizeMedia} from './media-store';
+import {ensureMediaTables,organizeMedia,restoreReferencedMedia} from './media-store';
 import type {MediaAction,MediaListing} from './media-model';
 import {ensureReviewTables,reviewAction} from './review-store';
 import type {ReviewAction} from './review-model';
@@ -102,16 +102,16 @@ export function adminLogout(token:string|undefined){if(token&&/^[a-f0-9]{64}$/.t
 export function manageStaff(a:StaffAction,actor:AdminActor){const s=secret();if(!s)return {error:'unauthorized'};return !['staffRead','staffList','staffAudit','staffRoleList'].includes(a.action)?transaction(d=>staffAdmin(d,a,actor,s.email)):staffAdmin(db(),a,actor,s.email);}
 function reserved(d:DatabaseSync,date:string){return d.prepare("SELECT payload FROM tarot_requests WHERE kind='booking' AND status!='cancelled' AND json_extract(payload,'$.date')=?").all(date).map(x=>{const p=JSON.parse(String(x.payload));return {start:minutes(p.slot),end:minutes(p.slot)+p.duration};});}
 function images(c:LiveConfig){return [c.logo,...marketingImages(c.marketing),...(c.campaigns??[]).flatMap(campaignImages),...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.flatMap(x=>[x.image,...richImages(x.richDescription),...wysiwygImages(x.wysiwygDescription),...(x.details?.gallery??[]),...(x.variations?.items??[]).map(v=>v.image)]),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).flatMap(x=>[x.image,...richImages(x.richBody),...wysiwygImages(x.wysiwygBody)]),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
-export function storeMedia(bytes:Uint8Array){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}return id;});}
-export function manageMedia(a:MediaAction,actor:AdminActor){return transaction(d=>organizeMedia(d,a,actor));}
+export function storeMedia(bytes:Uint8Array,actor:AdminActor){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}restoreReferencedMedia(d,[id],actor,'mediaRestoreUpload');return id;});}
+export function manageMedia(a:MediaAction,actor:AdminActor){return transaction(d=>organizeMedia(d,a,actor,new Set(images(read(d).config))));}
 export function listMedia(page:number,folder='all',query=''):MediaListing{
  const d=db(),used=new Set(images(read(d).config));
- const where=" WHERE (?='all' OR (?='unassigned' AND md.folder_id IS NULL) OR md.folder_id=?) AND (?='' OR instr(lower(coalesce(md.title,'')),lower(?))>0 OR instr(m.id,lower(?))>0)";
- const args=[folder,folder,folder,query,query,query];const from=' FROM tarot_media m LEFT JOIN tarot_media_metadata md ON md.media_id=m.id';
+ const where=" WHERE ((?='archived' AND ma.media_id IS NOT NULL) OR (ma.media_id IS NULL AND (?='all' OR (?='unassigned' AND md.folder_id IS NULL) OR md.folder_id=?))) AND (?='' OR instr(lower(coalesce(md.title,'')),lower(?))>0 OR instr(m.id,lower(?))>0)";
+ const args=[folder,folder,folder,folder,query,query,query];const from=' FROM tarot_media m LEFT JOIN tarot_media_metadata md ON md.media_id=m.id LEFT JOIN tarot_media_archive ma ON ma.media_id=m.id';
  const total=Number(d.prepare('SELECT count(*) AS n'+from+where).get(...args)?.n),pages=Math.max(1,Math.ceil(total/24)),current=Math.min(page,pages);
- const rows=d.prepare('SELECT m.id,m.created_at,length(m.bytes) AS size,md.folder_id,coalesce(md.title,\'\') AS title'+from+where+' ORDER BY m.created_at DESC,m.id DESC LIMIT 24 OFFSET ?').all(...args,(current-1)*24);
- const folders=d.prepare('SELECT f.id,f.name,count(md.media_id) AS n FROM tarot_media_folders f LEFT JOIN tarot_media_metadata md ON md.folder_id=f.id GROUP BY f.id ORDER BY f.name').all().map(row=>({id:String(row.id),name:String(row.name),count:Number(row.n)}));
- return {page:current,pages,total,folders,items:rows.map(row=>({id:String(row.id),createdAt:String(row.created_at),size:Number(row.size),used:used.has(String(row.id)),folderId:row.folder_id===null?null:String(row.folder_id),title:String(row.title)}))};
+ const rows=d.prepare('SELECT m.id,m.created_at,length(m.bytes) AS size,md.folder_id,ma.media_id AS archived_id,coalesce(md.title,\'\') AS title'+from+where+' ORDER BY m.created_at DESC,m.id DESC LIMIT 24 OFFSET ?').all(...args,(current-1)*24);
+ const folders=d.prepare('SELECT f.id,f.name,count(CASE WHEN ma.media_id IS NULL THEN md.media_id END) AS n FROM tarot_media_folders f LEFT JOIN tarot_media_metadata md ON md.folder_id=f.id LEFT JOIN tarot_media_archive ma ON ma.media_id=md.media_id GROUP BY f.id ORDER BY f.name').all().map(row=>({id:String(row.id),name:String(row.name),count:Number(row.n)}));
+ return {page:current,pages,total,folders,items:rows.map(row=>({id:String(row.id),createdAt:String(row.created_at),size:Number(row.size),used:used.has(String(row.id)),archived:row.archived_id!=null,folderId:row.folder_id===null?null:String(row.folder_id),title:String(row.title)}))};
 }
 export function readMedia(id:string,admin=false){if(!/^[a-f0-9]{64}$/.test(id)||(!admin&&!images(getPublic()).includes(id)))return null;return db().prepare('SELECT bytes FROM tarot_media WHERE id=?').get(id)?.bytes as Uint8Array|undefined;}
 function cartLines(c:LiveConfig,items:Extract<PublicAction,{action:'quote'}>['items']){
@@ -169,7 +169,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
   // Existing active orders must remain restockable; archived products may be hidden.
   const active=d.prepare("SELECT payload FROM tarot_requests WHERE kind='order' AND status NOT IN ('cancelled','completed')").all();
   if(active.some(row=>JSON.parse(String(row.payload)).items.some((line:{id:string;variantId?:string;reservedStock?:boolean;sku?:string;variantOptions?:Record<string,string>})=>{const p=a.config.products.find(p=>p.id===line.id);if(!p)return true;if(!line.variantId)return line.reservedStock!==false&&!!p.variations;const v=p.variations?.items.find(v=>v.id===line.variantId);return !v||v.sku!==line.sku||Object.keys(v.options).length!==Object.keys(line.variantOptions??{}).length||Object.entries(v.options).some(([k,value])=>line.variantOptions?.[k]!==value);})))return {error:'activeOrderProduct'};
-  write(d,current.revision,a.config);recordAudit(d,actor,'save','config');return {ok:true};
+  restoreReferencedMedia(d,images(a.config),actor);write(d,current.revision,a.config);recordAudit(d,actor,'save','config');return {ok:true};
  }
  const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=?').get(a.reference);if(!row)return {error:'notFound'};
  const record=rowRecord(row);
