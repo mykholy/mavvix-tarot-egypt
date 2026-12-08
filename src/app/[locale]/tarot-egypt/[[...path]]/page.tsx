@@ -12,7 +12,7 @@ type Props={params:Promise<{locale:string;path?:string[]}>};
 export async function generateMetadata({params}:Props):Promise<Metadata>{
  const {locale,path=[]}=await params;if(!liveEnabled()||(locale!=='ar'&&locale!=='en'))return {robots:{index:false,follow:false}};
  if(path[0]==='admin'||path[0]==='track')return {title:'Tarot Egypt',robots:{index:false,follow:false}};
- return pageSEO(getPublic(),locale,path);
+ const c=getPublic(),version=c.logo??'default';return {...pageSEO(c,locale,path),manifest:'/'+locale+'/tarot-egypt-manifest',icons:{icon:[{url:'/brand-icon/48?v='+version,type:'image/png',sizes:'48x48'}],apple:[{url:'/brand-icon/180?v='+version,type:'image/png',sizes:'180x180'}]},appleWebApp:{capable:true,title:c.brand[locale],statusBarStyle:'default'}};
 }
 export default async function Page({params}:Props){
  const {locale,path=[]}=await params;if(!liveEnabled()||(locale!=='ar'&&locale!=='en'))notFound();
