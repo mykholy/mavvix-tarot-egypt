@@ -1,6 +1,8 @@
 import {NextRequest,NextResponse} from 'next/server';
+import {customerAccountSchema} from '@/lib/tarot-egypt/customer-account-model';
+import {CUSTOMER_COOKIE} from '@/lib/tarot-egypt/customer-account-store';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
-import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews,manageMedia,manageRecovery} from '@/lib/tarot-egypt/live-store';
+import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews,manageMedia,manageRecovery,getCustomerActor,manageCustomerAccount} from '@/lib/tarot-egypt/live-store';
 import {publicActionSchema,adminActionSchema} from '@/lib/tarot-egypt/live-model';
 import {z} from 'zod';
 import {recoverySchema} from '@/lib/tarot-egypt/recovery-model';
@@ -28,6 +30,7 @@ export async function POST(request:NextRequest){
   const response=json({ok:true});response.cookies.set(ADMIN_COOKIE,session,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:8*3600,path:'/'});return response;
  }
  if(action==='logout'){adminLogout(token);const response=json({ok:true});response.cookies.set(ADMIN_COOKIE,'',{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:0,path:'/'});return response;}
+ const customer=customerAccountSchema.safeParse(raw);if(customer.success){const a=customer.data,auth=['customerRegister','customerLogin','customerReset','customerDelete'].includes(a.action);if(!checkRateLimit('tarot-customer:'+a.action+':'+key,auth?5:60,300000).allowed||auth&&!checkRateLimit('tarot-customer-global:'+a.action,100,300000).allowed)return json({error:'rateLimit'},429);const result=manageCustomerAccount(a,request.cookies.get(CUSTOMER_COOKIE)?.value);if('error'in result)return json(result,result.error==='unauthorized'||result.error==='credentials'?401:409);const {token:session,clear,...body}=result;const response=json(body);if(session||clear)response.cookies.set(CUSTOMER_COOKIE,session??'',{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',maxAge:clear?0:7*86400,path:'/'});return response;}
  const recovery=recoverySchema.safeParse(raw);if(recovery.success){const a=recovery.data;let actor;if(a.action.startsWith('cartRecovery')){actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner')return json({error:'forbidden'},403);}else if(!checkRateLimit('tarot-recovery:'+a.action+':'+key,a.action==='cartSave'?5:20).allowed||!checkRateLimit('tarot-recovery-global:'+a.action,300).allowed)return json({error:'rateLimit'},429);const result=manageRecovery(a,actor??undefined);return json(result,'error'in result?result.error==='notFound'?404:409:200);}
  const media=mediaActionSchema.safeParse(raw);if(media.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner')return json({error:'forbidden'},403);const result=manageMedia(media.data,actor);return json(result,'error'in result?409:200);}
  const review=reviewActionSchema.safeParse(raw);if(review.success){const a=review.data;let actor;if(a.action==='reviewsModerateList'||a.action==='reviewModerate'){actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner')return json({error:'forbidden'},403);}else if(!checkRateLimit('tarot-reviews:'+a.action+':'+key,a.action==='reviewSubmit'?5:120).allowed)return json({error:'rateLimit'},429);const result=manageReviews(a,actor??undefined);return json(result,'error'in result?result.error==='notFound'?404:409:200);}
@@ -36,6 +39,6 @@ export async function POST(request:NextRequest){
  const parsed=publicActionSchema.safeParse(raw);if(!parsed.success)return json({error:'invalid'},422);
  const limit=parsed.data.action==='availability'?120:parsed.data.action==='track'?12:parsed.data.action==='quote'?60:10;
  if(!checkRateLimit('tarot-live:'+parsed.data.action+':'+key,limit).allowed)return json({error:'rateLimit'},429);
- const result=mutatePublic(parsed.data);return json(result,'error'in result?result.error==='notFound'?404:409:200);
+ const a=parsed.data;const accountId='saveToAccount'in a&&a.saveToAccount?getCustomerActor(request.cookies.get(CUSTOMER_COOKIE)?.value)?.id:undefined;if('saveToAccount'in a&&a.saveToAccount&&!accountId)return json({error:'unauthorized'},401);const result=mutatePublic(a,accountId);return json(result,'error'in result?result.error==='notFound'?404:result.error==='unauthorized'?401:409:200);
  }catch{return json({error:'unavailable'},503);}
 }
