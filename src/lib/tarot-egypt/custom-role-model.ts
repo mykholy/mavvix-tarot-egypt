@@ -1,0 +1,25 @@
+import {z} from 'zod';
+export const customCapabilitySchema=z.enum(['orderRead','customerRead','financeRead','status','orderDetails','orderNote','customerTag','paymentStatus']);
+export type CustomCapability=z.infer<typeof customCapabilitySchema>;
+export const customCapabilities=customCapabilitySchema.options;
+export const capabilityDependencies:Partial<Record<CustomCapability,CustomCapability[]>>={
+ // Guest tracking accepts order reference + phone and reveals payment state.
+ customerRead:['orderRead','financeRead'],financeRead:['orderRead'],status:['orderRead'],orderDetails:['orderRead','customerRead'],orderNote:['orderRead','customerRead','orderDetails'],customerTag:['orderRead','customerRead','orderDetails'],paymentStatus:['orderRead','financeRead']
+};
+export function validCustomCapabilities(values:CustomCapability[]){
+ return new Set(values).size===values.length&&values.every(v=>(capabilityDependencies[v]??[]).every(d=>values.includes(d)));
+}
+const permissions=z.array(customCapabilitySchema).max(customCapabilities.length).refine(validCustomCapabilities);
+const name=z.string().trim().min(2).max(80);
+export const customRoleActions=[
+ z.object({action:z.literal('staffRoleList')}).strict(),
+ z.object({action:z.literal('staffRoleCreate'),name,permissions}).strict(),
+ z.object({action:z.literal('staffRoleUpdate'),id:z.uuid(),name,permissions}).strict(),
+ z.object({action:z.literal('staffRoleDelete'),id:z.uuid()}).strict(),
+ z.object({action:z.literal('staffRoleAssign'),staffId:z.uuid(),roleId:z.uuid().nullable()}).strict()
+] as const;
+export type CustomRoleAction=z.infer<(typeof customRoleActions)[number]>;
+export type CustomRole={id:string;name:string;permissions:CustomCapability[]};
+export function customRoleCan(role:CustomRole,capability:string){
+ return validCustomCapabilities(role.permissions)&&role.permissions.some(p=>p===capability);
+}
