@@ -10,6 +10,7 @@ export function readAttribution():Attribution|undefined{
  return parsed.data;
  }catch{return undefined}
 }
+export function attributionExpiresAt(){try{const raw=sessionStorage.getItem(key);if(!raw)return 0;const until=JSON.parse(raw).until;return Number.isFinite(until)?Number(until):0}catch{return 0}}
 export function acceptAttribution(campaign:Attribution){
  try{sessionStorage.setItem(key,JSON.stringify({campaign,until:Date.now()+ttl}));return true}catch{return false}
 }
