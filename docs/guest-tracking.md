@@ -1,0 +1,2 @@
+# Guest tracking upgrade
+Reference and phone remain required. Receipt link pre-fills reference through fragment and clears it on mount; never stores phone. Public API returns only status/date events for authenticated reference+phone pair. No address, contact data, staff identity, notes or cross-order listing. Older requests without events show current state, not invented history. Payment confirmation remains manual; no carrier tracking. New search clears state. No database migration or external service. This is guest tracking, not a customer account.
