@@ -1,6 +1,10 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+/* Same-origin variable fonts; original upstream OFL licenses accompany the files. */
+@font-face{font-family:'Cairo';src:url('/fonts/tarot/cairo-25641b1.ttf') format('truetype');font-style:normal;font-weight:200 1000;font-display:swap}
+@font-face{font-family:'Plus Jakarta Sans';src:url('/fonts/tarot/plus-jakarta-sans-0cb13a9.ttf') format('truetype');font-style:normal;font-weight:200 800;font-display:swap}
+@font-face{font-family:'Playfair Display';src:url('/fonts/tarot/playfair-display-7a09eb7.ttf') format('truetype');font-style:normal;font-weight:400 900;font-display:swap}
 :root{--font-arabic:'Cairo',Tahoma,Arial,system-ui,sans-serif;--font-sans:'Plus Jakarta Sans',system-ui,sans-serif;--font-display:'Playfair Display',Georgia,serif}
 html{scroll-behavior:smooth;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 body{background:#F7F2E9;color:#241D2C}
