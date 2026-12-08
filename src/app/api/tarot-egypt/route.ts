@@ -39,6 +39,6 @@ export async function POST(request:NextRequest){
  const parsed=publicActionSchema.safeParse(raw);if(!parsed.success)return json({error:'invalid'},422);
  const limit=parsed.data.action==='availability'?120:parsed.data.action==='track'?12:parsed.data.action==='quote'?60:10;
  if(!checkRateLimit('tarot-live:'+parsed.data.action+':'+key,limit).allowed)return json({error:'rateLimit'},429);
- const a=parsed.data;const accountId='saveToAccount'in a&&a.saveToAccount?getCustomerActor(request.cookies.get(CUSTOMER_COOKIE)?.value)?.id:undefined;if('saveToAccount'in a&&a.saveToAccount&&!accountId)return json({error:'unauthorized'},401);const result=mutatePublic(a,accountId);return json(result,'error'in result?result.error==='notFound'?404:result.error==='unauthorized'?401:409:200);
+ const a=parsed.data;const accountId=('saveToAccount'in a&&a.saveToAccount||'redeemPoints'in a&&a.redeemPoints)?getCustomerActor(request.cookies.get(CUSTOMER_COOKIE)?.value)?.id:undefined;if(('saveToAccount'in a&&a.saveToAccount||'redeemPoints'in a&&a.redeemPoints)&&!accountId)return json({error:'unauthorized'},401);const result=mutatePublic(a,accountId);return json(result,'error'in result?result.error==='notFound'?404:result.error==='unauthorized'?401:409:200);
  }catch{return json({error:'unavailable'},503);}
 }
