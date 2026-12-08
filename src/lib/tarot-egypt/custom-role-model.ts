@@ -3,7 +3,8 @@ export const customCapabilitySchema=z.enum(['orderRead','customerRead','financeR
 export type CustomCapability=z.infer<typeof customCapabilitySchema>;
 export const customCapabilities=customCapabilitySchema.options;
 export const capabilityDependencies:Partial<Record<CustomCapability,CustomCapability[]>>={
- customerRead:['orderRead'],financeRead:['orderRead'],status:['orderRead'],orderDetails:['orderRead','customerRead'],orderNote:['orderRead','customerRead','orderDetails'],customerTag:['orderRead','customerRead','orderDetails'],paymentStatus:['orderRead','financeRead']
+ // Guest tracking accepts order reference + phone and reveals payment state.
+ customerRead:['orderRead','financeRead'],financeRead:['orderRead'],status:['orderRead'],orderDetails:['orderRead','customerRead'],orderNote:['orderRead','customerRead','orderDetails'],customerTag:['orderRead','customerRead','orderDetails'],paymentStatus:['orderRead','financeRead']
 };
 export function validCustomCapabilities(values:CustomCapability[]){
  return new Set(values).size===values.length&&values.every(v=>(capabilityDependencies[v]??[]).every(d=>values.includes(d)));
