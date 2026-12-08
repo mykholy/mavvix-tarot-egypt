@@ -35,7 +35,7 @@ function snapshot(d){
  for(const name of ['tarot_config','tarot_requests','tarot_media','tarot_seed_history'])if(!table(d,name))fail('Not an initialized Tarot Egypt database: '+name);
  const config=d.prepare('SELECT revision,document FROM tarot_config WHERE id=1').get();if(!config)fail('Missing Tarot Egypt configuration.');
  for(const version of seeds)if(!d.prepare('SELECT 1 FROM tarot_seed_history WHERE version=?').get(version))fail('Legacy seed history incomplete. Review and migrate a copy manually; refusing to reseed existing customer data.');
- const protectedTables=['tarot_requests','tarot_media','tarot_order_notes','tarot_customer_tags','tarot_staff','tarot_product_reviews','tarot_promotion_uses','tarot_media_folders','tarot_media_metadata','tarot_status_history','tarot_saved_carts','tarot_staff_permissions'];
+ const protectedTables=['tarot_requests','tarot_media','tarot_order_notes','tarot_customer_tags','tarot_staff','tarot_product_reviews','tarot_promotion_uses','tarot_media_folders','tarot_media_metadata','tarot_status_history','tarot_saved_carts','tarot_staff_permissions','tarot_customer_accounts','tarot_customer_requests'];
  const counts=Object.fromEntries(protectedTables.filter(name=>table(d,name)).map(name=>[name,count(d,name)]));
  return {revision:Number(config.revision),digest:createHash('sha256').update(String(config.document)).digest('hex'),counts};
 }

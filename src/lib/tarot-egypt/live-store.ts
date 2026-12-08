@@ -1,4 +1,6 @@
 import 'server-only';
+import {ensureCustomerTables,customerActor,customerAccount} from './customer-account-store';
+import type {CustomerAccountAction} from './customer-account-model';
 import {richImages} from './rich-content';
 import {wysiwygImages} from './wysiwyg-model';
 import {marketingImages} from './marketing-model';
@@ -54,6 +56,7 @@ function db(){
  ensureReviewTables(d);
  ensureMediaTables(d);
  ensureRecoveryTables(d);
+ ensureCustomerTables(d);
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
  const version='editorial-catalog-v1';
  if(!d.prepare('SELECT 1 FROM tarot_seed_history WHERE version=?').get(version)){
@@ -116,12 +119,15 @@ function cartLines(c:LiveConfig,items:Extract<PublicAction,{action:'quote'}>['it
 function quoteCart(d:DatabaseSync,c:LiveConfig,lines:NonNullable<ReturnType<typeof cartLines>['lines']>,coupon?:string,governorate?:string){const quote=pricePromotion(c.promotions,lines,c.shippingZones?.enabled?null:c.shippingEnabled?c.shipping:null,coupon,id=>Number(d.prepare('SELECT count(*) AS n FROM tarot_promotion_uses WHERE promotion_id=?').get(id)?.n));if('error'in quote)return quote;const delivery=shippingFor(c.shippingZones,governorate,quote.netSubtotal);if(c.shippingZones?.enabled&&governorate&&!delivery)return {error:'shippingUnavailable' as const};return {...quote,delivery,shipping:delivery?delivery.fee:quote.shipping,total:delivery?quote.netSubtotal+delivery.fee:quote.total};}
 export function manageRecovery(a:RecoveryAction,actor?:AdminActor){return transaction(d=>{const c=read(d).config;return recoveryAction(d,c,a,actor,items=>!('error'in cartLines(c,items)));});}
 export function manageReviews(a:ReviewAction,actor?:AdminActor){return a.action==='reviewSubmit'||a.action==='reviewModerate'?transaction(d=>reviewAction(d,read(d).config,a,actor)):reviewAction(db(),read().config,a,actor);}
-export function mutatePublic(a:PublicAction){
+export function getCustomerActor(token?:string){return customerActor(db(),token);}
+export function manageCustomerAccount(a:CustomerAccountAction,token?:string){return transaction(d=>customerAccount(d,a,token));}
+export function mutatePublic(a:PublicAction,accountId?:string){
  if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon,a.governorate);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
  if(a.action==='track'){const d=db();const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id ASC LIMIT 100').all(x.reference).map(e=>({status:String(e.status),at:String(e.at)}));return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,events,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'})}};}
  if(a.action==='availability'){const d=db(),c=read(d).config,s=c.services.find(v=>v.id===a.service);return {slots:s?allowedSlots(c,s,a.date,reserved(d,a.date)):[]};}
  return transaction(d=>{
- const fingerprint=hash(JSON.stringify(a));const previous=d.prepare('SELECT * FROM tarot_requests WHERE request_id=?').get(a.id);
+ if(a.saveToAccount&&!accountId)return {error:'unauthorized'};
+ const fingerprint=hash(JSON.stringify(a)+(a.saveToAccount?'\0'+accountId:''));const previous=d.prepare('SELECT * FROM tarot_requests WHERE request_id=?').get(a.id);
  if(previous){if(previous.fingerprint!==fingerprint)return {error:'conflict'};const x=rowRecord(previous);return {receipt:{reference:x.reference,status:x.status,kind:x.kind,createdAt:x.createdAt,...(x.kind==='order'?{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'}:{date:x.payload.date,slot:x.payload.slot})},config:publicConfig(read(d).config)};}
  const {revision,config:c}=read(d);const now=new Date().toISOString();const kind=a.action==='checkout'?'order':'booking';let payload:Record<string,unknown>;
  if(a.action==='checkout'){
@@ -140,6 +146,7 @@ export function mutatePublic(a:PublicAction){
  }
  const reference='TE-'+(kind==='order'?'O':'B')+'-'+randomBytes(8).toString('hex').toUpperCase();
  d.prepare('INSERT INTO tarot_requests VALUES(?,?,?,?,?,?,?,?,?)').run(reference,a.id,fingerprint,kind,now,now,'pending',hash(a.customer.phone),JSON.stringify(payload));
+ if(a.saveToAccount&&accountId)d.prepare('INSERT INTO tarot_customer_requests VALUES(?,?)').run(reference,accountId);
  if(a.action==='checkout')completeRecovery(d,a.recoveryToken,a.items,a.customer.phone,reference);
  if(kind==='order'&&payload.promotion){const used=payload.promotion as {id:string};d.prepare('INSERT INTO tarot_promotion_uses VALUES(?,?,?)').run(used.id,reference,now);}
  d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(reference,'pending',now);
