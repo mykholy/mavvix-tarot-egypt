@@ -14,3 +14,7 @@ body{background:#F7F2E9;color:#241D2C}
 @keyframes te-banner-enter{from{opacity:.25;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
 
 [lang="ar"] :where(p,label,button,input,textarea,select){line-height:1.6} [lang="en"] :where(p,label,button,input,textarea,select){line-height:1.5}
+
+/* Preview can switch direction independently of its enclosing admin locale. */
+[data-testid="campaign-preview-body"][lang="ar"] .font-serif{font-family:var(--font-arabic);font-weight:800;letter-spacing:0}
+[data-testid="campaign-preview-body"][lang="en"] .font-serif{font-family:var(--font-display);font-weight:inherit}
