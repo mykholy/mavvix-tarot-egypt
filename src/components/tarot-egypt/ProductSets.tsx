@@ -1,0 +1,14 @@
+'use client';
+import {useState} from 'react';
+import Link from 'next/link';
+import {Gift,Plus,ShoppingBag} from 'lucide-react';
+import type {Lang} from '@/lib/tarot-egypt/content';
+import type {LiveConfig} from '@/lib/tarot-egypt/live-model';
+import {resolveSet} from '@/lib/tarot-egypt/product-set-model';
+import {Picture,tx,btn,cash} from './LiveShared';
+export function ProductSets({locale,config,productId,base,onAdd}:{locale:Lang;config:LiveConfig;productId:string;base:string;onAdd:(ids:string[])=>boolean}){
+ const t=(a:string,e:string)=>tx(locale,a,e),[error,setError]=useState('');
+ const sets=(config.productSets??[]).filter(s=>s.active&&s.products.includes(productId)).map(s=>({s,products:resolveSet(s,config.products)})).filter(x=>x.products.length===x.s.products.length).slice(0,3);
+ if(!sets.length)return null;
+ return <section className="space-y-5" aria-label={t('مجموعات مختارة','Curated sets')}><div><p className="text-xs tracking-[.2em] text-[#806335] uppercase flex gap-2 items-center"><Gift size={16}/>{t('اختيارات متناسقة','The curated edit')}</p><h2 className="font-serif text-3xl sm:text-4xl mt-2">{t('أكملي المجموعة','Complete the set')}</h2></div>{sets.map(({s,products})=><article key={s.id} className="rounded-3xl border border-[#D8CCB9] bg-white overflow-hidden"><div className="p-5 sm:p-8 bg-[#160F24] text-white"><p className="text-[#E4CA92] text-xs uppercase tracking-widest">{products.length} {t('قطع مختارة','curated pieces')}</p><h3 className="font-serif text-2xl sm:text-3xl mt-2 break-words">{s.title[locale]}</h3><p className="mt-2 text-sm text-[#E7DDEB] leading-7 break-words">{s.description[locale]}</p></div><div className="p-4 sm:p-6 grid grid-cols-2 md:grid-cols-3 gap-3">{products.map(p=><Link key={p.id} href={base+'/products/'+p.id} className="min-w-0 border rounded-xl overflow-hidden hover:border-[#806335]"><Picture id={p.image} alt={p.name[locale]} className="aspect-[4/3]"/><div className="p-3"><p className="text-sm font-medium break-words">{p.name[locale]}</p><p className="text-sm mt-1">{cash(locale,p.price!)}</p></div></Link>)}</div><div className="border-t border-[#D8CCB9] p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4"><div><p className="text-xs text-[#655B6B]">{t('مجموع أسعار القطع قبل الشحن والخصم','Combined item price before shipping and discounts')}</p><p className="font-serif text-2xl mt-1">{cash(locale,products.reduce((n,p)=>n+p.price!,0))}</p></div><button type="button" className={btn+' min-h-12'} onClick={()=>{setError(onAdd(s.products)?'':t('لا يمكن إضافة المجموعة كاملة بسبب الكميات المتاحة في السلة.','Unable to add the full set because of available quantities in your bag.'))}}><ShoppingBag size={18}/>{t('أضيفي المجموعة للسلة','Add set to bag')}<Plus size={16}/></button></div></article>)}{error&&<p role="alert" className="text-sm text-red-800">{error}</p>}</section>
+}
