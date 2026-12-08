@@ -3,6 +3,7 @@ import {richImages} from './rich-content';
 import {wysiwygImages} from './wysiwyg-model';
 import {marketingImages} from './marketing-model';
 import {campaignImages} from './campaign-model';
+import {shippingFor} from './shipping-model';
 import {ensureRecoveryTables,recoveryAction,completeRecovery} from './recovery-store';
 import type {RecoveryAction} from './recovery-model';
 import {ensureMediaTables,organizeMedia} from './media-store';
@@ -112,11 +113,11 @@ function cartLines(c:LiveConfig,items:Extract<PublicAction,{action:'quote'}>['it
   const lines=[];for(const line of items){const p=c.products.find(x=>x.id===line.id&&x.visible);if(!p)return {error:'stock'};const v=p.variations?.items.find(v=>v.id===line.variantId&&v.visible);if((p.variations&&!v)||(!p.variations&&line.variantId))return {error:'variantUnavailable'};const unitPrice=v?v.price:p.price,stock=v?v.stock:p.stock;if(unitPrice===null||(!p.requestOnly&&stock<line.quantity))return {error:'stock'};const name=v?{ar:p.name.ar+' — '+variantLabel(p,v,'ar'),en:p.name.en+' — '+variantLabel(p,v,'en')}:p.name;lines.push({id:p.id,category:p.category,name,quantity:line.quantity,unitPrice,reservedStock:!p.requestOnly,...(v?{variantId:v.id,sku:v.sku,variantOptions:v.options}: {})});}
  return {lines};
 }
-function quoteCart(d:DatabaseSync,c:LiveConfig,lines:NonNullable<ReturnType<typeof cartLines>['lines']>,coupon?:string){return pricePromotion(c.promotions,lines,c.shippingEnabled?c.shipping:null,coupon,id=>Number(d.prepare('SELECT count(*) AS n FROM tarot_promotion_uses WHERE promotion_id=?').get(id)?.n));}
+function quoteCart(d:DatabaseSync,c:LiveConfig,lines:NonNullable<ReturnType<typeof cartLines>['lines']>,coupon?:string,governorate?:string){const quote=pricePromotion(c.promotions,lines,c.shippingZones?.enabled?null:c.shippingEnabled?c.shipping:null,coupon,id=>Number(d.prepare('SELECT count(*) AS n FROM tarot_promotion_uses WHERE promotion_id=?').get(id)?.n));if('error'in quote)return quote;const delivery=shippingFor(c.shippingZones,governorate,quote.netSubtotal);if(c.shippingZones?.enabled&&governorate&&!delivery)return {error:'shippingUnavailable' as const};return {...quote,delivery,shipping:delivery?delivery.fee:quote.shipping,total:delivery?quote.netSubtotal+delivery.fee:quote.total};}
 export function manageRecovery(a:RecoveryAction,actor?:AdminActor){return transaction(d=>{const c=read(d).config;return recoveryAction(d,c,a,actor,items=>!('error'in cartLines(c,items)));});}
 export function manageReviews(a:ReviewAction,actor?:AdminActor){return a.action==='reviewSubmit'||a.action==='reviewModerate'?transaction(d=>reviewAction(d,read(d).config,a,actor)):reviewAction(db(),read().config,a,actor);}
 export function mutatePublic(a:PublicAction){
- if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
+ if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon,a.governorate);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
  if(a.action==='track'){const row=db().prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'})}};}
  if(a.action==='availability'){const d=db(),c=read(d).config,s=c.services.find(v=>v.id===a.service);return {slots:s?allowedSlots(c,s,a.date,reserved(d,a.date)):[]};}
  return transaction(d=>{
@@ -126,9 +127,11 @@ export function mutatePublic(a:PublicAction){
  if(a.action==='checkout'){
   const paymentMethod=a.paymentMethod??'confirm';if((paymentMethod==='whatsapp'&&!c.payment?.whatsapp)||(paymentMethod==='instapay'&&!c.payment?.instapay))return {error:'paymentUnavailable'};
   const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const lines=prepared.lines!;
-  const quote=quoteCart(d,c,lines,a.coupon);if('error'in quote)return quote;
+  if(c.shippingZones?.enabled&&(!['Egypt','مصر'].includes(a.address.country)||!a.expected))return {error:'shippingUnavailable'};
+  const quote=quoteCart(d,c,lines,a.coupon,a.address.governorate);if('error'in quote)return quote;
   if(a.expected&&(a.expected.subtotal!==quote.subtotal||a.expected.discount!==quote.discount||a.expected.shipping!==quote.shipping))return {error:'priceChanged'};
-  payload={customer:a.customer,address:a.address,items:lines,grossSubtotal:quote.subtotal,subtotal:quote.netSubtotal,discount:quote.discount,promotion:quote.promotion,shipping:quote.shipping,total:quote.total,paymentMethod,paymentStatus:'pending'};
+  if(c.shippingZones?.enabled&&!quote.delivery)return {error:'shippingUnavailable'};
+  payload={customer:a.customer,address:quote.delivery?{...a.address,governorate:quote.delivery.name.en}:a.address,...(quote.delivery?{delivery:quote.delivery}:{}),items:lines,grossSubtotal:quote.subtotal,subtotal:quote.netSubtotal,discount:quote.discount,promotion:quote.promotion,shipping:quote.shipping,total:quote.total,paymentMethod,paymentStatus:'pending'};
   for(const line of lines)if(line.reservedStock){const p=c.products.find(x=>x.id===line.id)!;const target=line.variantId?p.variations!.items.find(v=>v.id===line.variantId)!:p;target.stock-=line.quantity;}
   write(d,revision,c);
  }else{
