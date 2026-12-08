@@ -1,0 +1,3 @@
+# Member notification center
+
+In-app notifications for status events of explicitly linked orders and appointments. Existing status history is the source of truth; historical linked events are initially unread. The customer can expand the feed, refresh, paginate and mark all events through the latest observed ID as read. A monotonic per-account cursor persists across sessions; newer events remain unread. Authorization derives solely from the customer session and request ownership. Account deletion removes the cursor by foreign-key cascade. No PII, internal notes, email, SMS, WhatsApp, push delivery or payment-verification events. External delivery/outbox remains a separate task.
