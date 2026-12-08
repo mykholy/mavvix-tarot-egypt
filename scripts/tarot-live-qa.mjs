@@ -105,6 +105,16 @@ try{
  assert.deepEqual(await successful(financeCtx,{action:'paymentStatus',reference:staffRef,status:'verified'}),{ok:true});
  await successful(financeCtx,{action:'paymentStatus',reference:staffRef,status:'pending'});
  await successful(operator,{action:'staffUpdate',id:financeStaff.id,role:'support'});assert.equal((await api(financeCtx,{action:'staffRead'})).status(),401);
+
+ assert.equal((await api(orderCtx,{action:'staffUpdate',id:orderStaff.id,permissions:[]})).status(),403);
+ assert.equal((await api(operator,{action:'staffUpdate',id:orderStaff.id,permissions:['paymentStatus']})).status(),409);
+ assert.equal((await api(operator,{action:'staffUpdate',id:orderStaff.id,permissions:['orderNote']})).status(),409);
+ await successful(operator,{action:'staffUpdate',id:orderStaff.id,permissions:['orderDetails','orderNote']});assert.equal((await api(orderCtx,{action:'staffRead'})).status(),401);
+ await successful(orderCtx,{action:'login',email:'orders@example.invalid',password:staffPw});
+ assert.equal((await api(orderCtx,{action:'status',reference:staffRef,status:'processing'})).status(),403);assert.equal((await api(orderCtx,{action:'customerTag',reference:staffRef,tag:'vip'})).status(),403);await successful(orderCtx,{action:'orderDetails',reference:staffRef});await successful(orderCtx,{action:'orderNote',reference:staffRef,note:'QA scoped permission note'});
+ await staffPage.reload();await staffPage.getByRole('heading',{name:'Staff workspace'}).waitFor();await staffPage.getByText(staffRef,{exact:true}).waitFor();assert.equal(await staffPage.getByRole('button',{name:'Processing',exact:true}).count(),0);await staffPage.setViewportSize({width:390,height:900});await staffPage.screenshot({path:join(output,'scoped-staff-mobile.png')});
+ const scopedAccounts=await successful(operator,{action:'staffList'});assert.deepEqual(scopedAccounts.accounts.find(x=>x.id===orderStaff.id).permissions,['orderDetails','orderNote']);
+ pass('Scoped permissions: owner-only, reject escalation and dependent actions, session revocation, server enforcement and restricted mobile workspace');
  await successful(operator,{action:'staffUpdate',id:orderStaff.id,active:false});assert.equal((await api(orderCtx,{action:'staffRead'})).status(),401);
  await successful(operator,{action:'staffUpdate',id:supportStaff.id,password:randomUUID()+randomUUID()});assert.equal((await api(supportCtx,{action:'staffRead'})).status(),401);
  const audit=await successful(operator,{action:'staffAudit'});assert.ok(audit.events.some(x=>x.actorId===orderStaff.id&&x.action==='status:confirmed'));assert.ok(audit.events.some(x=>x.actorId===financeStaff.id&&x.action==='payment:verified'));pass('RBAC: isolated staff interface, order-only search, finance redaction, forbidden operations, role/password/disable session revocation and mutation audit');
