@@ -1,3 +1,4 @@
+import {refundActions} from './refund-model';
 import {shipmentActions} from './shipment-model';
 import {z} from 'zod';
 import {richContentSchema} from './rich-content';
@@ -121,6 +122,7 @@ export const publicActionSchema=z.discriminatedUnion('action',[
 export type PublicAction=z.infer<typeof publicActionSchema>;
 export const adminActionSchema=z.discriminatedUnion('action',[
  ...shipmentActions,
+ ...refundActions,
  z.object({action:z.literal('save'),revision:z.number().int().nonnegative(),config:configSchema}).strict(),
  z.object({action:z.literal('status'),reference:z.string().regex(/^TE-[OB]-[A-F0-9]{16}$/),status:z.enum(['pending','confirmed','processing','shipped','completed','cancelled'])}).strict(),
  z.object({action:z.literal('paymentStatus'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/),status:z.enum(['pending','verified'])}).strict(),
