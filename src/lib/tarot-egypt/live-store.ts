@@ -1,4 +1,5 @@
 import 'server-only';
+import {ensureLoyaltyTables,reconcileLoyalty,loyaltySummary} from './loyalty-store';
 import {ensureCustomerTables,customerActor,customerAccount} from './customer-account-store';
 import type {CustomerAccountAction} from './customer-account-model';
 import {richImages} from './rich-content';
@@ -57,6 +58,7 @@ function db(){
  ensureMediaTables(d);
  ensureRecoveryTables(d);
  ensureCustomerTables(d);
+ ensureLoyaltyTables(d);
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
  const version='editorial-catalog-v1';
  if(!d.prepare('SELECT 1 FROM tarot_seed_history WHERE version=?').get(version)){
@@ -120,7 +122,7 @@ function quoteCart(d:DatabaseSync,c:LiveConfig,lines:NonNullable<ReturnType<type
 export function manageRecovery(a:RecoveryAction,actor?:AdminActor){return transaction(d=>{const c=read(d).config;return recoveryAction(d,c,a,actor,items=>!('error'in cartLines(c,items)));});}
 export function manageReviews(a:ReviewAction,actor?:AdminActor){return a.action==='reviewSubmit'||a.action==='reviewModerate'?transaction(d=>reviewAction(d,read(d).config,a,actor)):reviewAction(db(),read().config,a,actor);}
 export function getCustomerActor(token?:string){return customerActor(db(),token);}
-export function manageCustomerAccount(a:CustomerAccountAction,token?:string){return transaction(d=>customerAccount(d,a,token));}
+export function manageCustomerAccount(a:CustomerAccountAction,token?:string){return transaction(d=>customerAccount(d,a,token,id=>loyaltySummary(d,id,read(d).config.loyalty)));}
 export function mutatePublic(a:PublicAction,accountId?:string){
  if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon,a.governorate);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
  if(a.action==='track'){const d=db();const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id ASC LIMIT 100').all(x.reference).map(e=>({status:String(e.status),at:String(e.at)}));return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,events,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'})}};}
@@ -137,7 +139,7 @@ export function mutatePublic(a:PublicAction,accountId?:string){
   const quote=quoteCart(d,c,lines,a.coupon,a.address.governorate);if('error'in quote)return quote;
   if(a.expected&&(a.expected.subtotal!==quote.subtotal||a.expected.discount!==quote.discount||a.expected.shipping!==quote.shipping))return {error:'priceChanged'};
   if(c.shippingZones?.enabled&&!quote.delivery)return {error:'shippingUnavailable'};
-  payload={customer:a.customer,address:quote.delivery?{...a.address,governorate:quote.delivery.name.en}:a.address,...(quote.delivery?{delivery:quote.delivery}:{}),items:lines,grossSubtotal:quote.subtotal,subtotal:quote.netSubtotal,discount:quote.discount,promotion:quote.promotion,shipping:quote.shipping,total:quote.total,paymentMethod,paymentStatus:'pending'};
+  payload={customer:a.customer,address:quote.delivery?{...a.address,governorate:quote.delivery.name.en}:a.address,...(quote.delivery?{delivery:quote.delivery}:{}),items:lines,grossSubtotal:quote.subtotal,subtotal:quote.netSubtotal,discount:quote.discount,promotion:quote.promotion,shipping:quote.shipping,total:quote.total,paymentMethod,paymentStatus:'pending',...(a.saveToAccount&&accountId&&c.loyalty?.enabled&&quote.total!==null?{loyaltyPoints:Math.floor(quote.netSubtotal/c.loyalty.spendPerPoint)}:{})};
   for(const line of lines)if(line.reservedStock){const p=c.products.find(x=>x.id===line.id)!;const target=line.variantId?p.variations!.items.find(v=>v.id===line.variantId)!:p;target.stock-=line.quantity;}
   write(d,revision,c);
  }else{
@@ -173,7 +175,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  const record=rowRecord(row);
  if(a.action==='paymentStatus'){
   if(record.kind!=='order'||record.status==='cancelled'||(a.status==='verified'&&(record.status==='pending'||typeof record.payload.total!=='number')))return {error:'paymentTransition'};
-  const now=new Date().toISOString();const payload={...record.payload,paymentStatus:a.status,paymentVerifiedAt:a.status==='verified'?now:null};d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify(payload),now,a.reference);recordAudit(d,actor,'payment:'+a.status,a.reference);return {ok:true};
+  const now=new Date().toISOString();const payload={...record.payload,paymentStatus:a.status,paymentVerifiedAt:a.status==='verified'?now:null};d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify(payload),now,a.reference);reconcileLoyalty(d,a.reference,now);recordAudit(d,actor,'payment:'+a.status,a.reference);return {ok:true};
  }
  const transitions:Record<string,string[]> = record.kind==='order'?{pending:['confirmed','cancelled'],confirmed:['processing','cancelled'],processing:['shipped','completed','cancelled'],shipped:['completed','cancelled']}:{pending:['confirmed','cancelled'],confirmed:['completed','cancelled']};
  if(!transitions[record.status]?.includes(a.status))return {error:'transition'};
@@ -183,7 +185,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
   write(d,current.revision,current.config);
  }
  const now=new Date().toISOString();d.prepare('UPDATE tarot_requests SET status=?,updated_at=? WHERE reference=?').run(a.status,now,a.reference);
- d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(a.reference,a.status,now);recordAudit(d,actor,'status:'+a.status,a.reference);return {ok:true};
+ d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(a.reference,a.status,now);reconcileLoyalty(d,a.reference,now);recordAudit(d,actor,'status:'+a.status,a.reference);return {ok:true};
  });
  return 'error'in result?result:getAdmin();
 }
