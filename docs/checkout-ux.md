@@ -1,0 +1,2 @@
+# Checkout UI and accessibility
+Native modal drawer with RTL placement, focus restoration, Escape, modal background, body scroll lock, independent scrolling, fixed header/footer, larger quantity targets, selected-item cards and empty state. Dismiss is blocked during pending checkout. Existing form fields and API contract preserved. Announcement checks session dismissal before rendering to avoid hydration flash. Browser regression checks across Arabic/English and 320, 390, 768, 1440 widths. Not a complete accessibility audit or visual sign-off.
