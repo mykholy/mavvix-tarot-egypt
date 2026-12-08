@@ -44,6 +44,17 @@ try{
  await successful(operator,{action:'mediaRestore',id:image});assert.equal((await (await operator.request.get('/api/tarot-egypt/media/library?q='+image,{headers:{Cookie:await cookies(operator)}})).json()).total,1);
  await successful(operator,{action:'mediaArchive',id:image});
  pass('Reversible media archive: owner access, idempotency, hidden picker results, preserved bytes and restore');
+ await admin.setViewportSize({width:390,height:900});await admin.goto(a);
+ await admin.getByRole('button',{name:'Open menu',exact:true}).click();await admin.getByRole('dialog',{name:'Management menu'}).getByRole('button',{name:'Media library',exact:true}).click();
+ await admin.getByRole('button',{name:'Archive',exact:true}).click();const mediaCard=admin.locator('article').filter({hasText:'QA image'});await mediaCard.getByRole('button',{name:'Restore',exact:true}).waitFor();
+ assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await admin.screenshot({path:join(output,'media-archive-en-390.png'),fullPage:true});
+ await mediaCard.getByRole('button',{name:'Restore',exact:true}).click();await admin.getByText('Image restored to the library.').waitFor();await mediaCard.waitFor({state:'hidden'});
+ await admin.getByRole('button',{name:'All images',exact:true}).click();await admin.getByLabel('Search media').fill('QA image');await admin.getByRole('button',{name:'Search',exact:true}).click();
+ await mediaCard.getByRole('button',{name:'Archive image',exact:true}).click();await mediaCard.getByRole('button',{name:'Cancel',exact:true}).click();
+ await mediaCard.getByRole('button',{name:'Archive image',exact:true}).click();await mediaCard.getByRole('button',{name:'Confirm archive',exact:true}).waitFor();await admin.screenshot({path:join(output,'media-archive-confirm-en-390.png'),fullPage:true});
+ await mediaCard.getByRole('button',{name:'Confirm archive',exact:true}).click();await admin.getByText('Image archived. You can restore it at any time.').waitFor();await mediaCard.waitFor({state:'hidden'});
+ await admin.goto('/ar/tarot-egypt/admin');await admin.getByRole('button',{name:'فتح القائمة',exact:true}).click();await admin.getByRole('dialog').getByRole('button',{name:'مكتبة الوسائط',exact:true}).click();await admin.getByRole('button',{name:'الأرشيف',exact:true}).click();await admin.locator('article').filter({hasText:'QA image'}).getByRole('button',{name:'استرجاع',exact:true}).waitFor();assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await admin.screenshot({path:join(output,'media-archive-ar-390.png'),fullPage:true});await admin.setViewportSize({width:1280,height:900});
+ pass('Media archive UI: mobile AR/EN, restore, cancel and confirm archive, success feedback and no overflow');
  assert.equal((await visitor.request.get('/api/tarot-egypt/media/'+image)).status(),404);
  const config=s.config;config.products.push({id:'qa-product',category:'stones',name:{ar:'منتج اختبار',en:'QA Product'},description:{ar:'وصف للاختبار',en:'QA description'},price:45000,stock:3,image,visible:true,featured:true});
  config.services=[{id:'qa-session',name:{ar:'جلسة اختبار',en:'QA Session'},description:{ar:'وصف للاختبار',en:'QA description'},price:90000,duration:60,image:null,visible:true}];
