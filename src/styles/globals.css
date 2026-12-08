@@ -1,8 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800;900&family=Playfair+Display:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-:root{--font-arabic:'Cairo','Alexandria',system-ui,sans-serif;--font-sans:'Plus Jakarta Sans',system-ui,sans-serif;--font-display:'Playfair Display',Georgia,serif}
+:root{--font-arabic:'Cairo',Tahoma,Arial,system-ui,sans-serif;--font-sans:'Plus Jakarta Sans',system-ui,sans-serif;--font-display:'Playfair Display',Georgia,serif}
 html{scroll-behavior:smooth;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 body{background:#F7F2E9;color:#241D2C}
 [lang="ar"],[dir="rtl"],.font-arabic{font-family:var(--font-arabic);letter-spacing:0}
@@ -13,3 +12,5 @@ body{background:#F7F2E9;color:#241D2C}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 @keyframes te-banner-enter{from{opacity:.25;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+
+[lang="ar"] :where(p,label,button,input,textarea,select){line-height:1.6} [lang="en"] :where(p,label,button,input,textarea,select){line-height:1.5}

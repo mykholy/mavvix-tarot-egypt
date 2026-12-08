@@ -1,0 +1,2 @@
+# Admin navigation and typography
+All 24 registered owner tabs now appear in one group; search by localized title or tab identifier. Shipping, sets, landing pages, saved bags and marketing previously omitted from groups. No authorization change. Google Fonts stylesheet moved from CSS @import into HTML head; remove redundant Alexandria font, use variable weights for Cairo, Playfair Display and Plus Jakarta Sans. Remote Google Fonts remains a dependency; local font packaging not completed. Browser tests cover tab membership and mobile navigation. No database changes.
