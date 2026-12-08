@@ -1,0 +1,2 @@
+# Storefront mobile polish
+Full configured brand name wraps instead of truncating. Language switch remains visible on larger screens and in mobile drawer. Native modal navigation with active page, Escape, focus restore and scroll lock; larger targets and concise quick links after hero. Reduced mobile hero and section spacing without changing configured block order or removing content. Browser checks at 320/390/768/1440 AR/EN. No new data or migrations. Desktop nav retained at 2xl breakpoint.
