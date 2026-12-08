@@ -10,7 +10,6 @@ function BoundedNumber({value,min,max,scale=1,onChange}:{value:number;min:number
  const [draft,setDraft]=useState<string|null>(null);
  const parse=(raw:string)=>raw.trim()===''?null:Math.round(Number(raw)*scale);
  return <input className={field} type="number" min={min/scale} max={max/scale} step={1/scale} value={draft??String(value/scale)}
- onFocus={()=>setDraft(String(value/scale))}
  onChange={e=>{const raw=e.target.value;setDraft(raw);const n=parse(raw);if(n!==null&&Number.isSafeInteger(n)&&n>=min&&n<=max)onChange(n)}}
  onBlur={e=>{const n=parse(e.target.value);if(n!==null&&Number.isSafeInteger(n))onChange(Math.min(max,Math.max(min,n)));setDraft(null)}}/>;
 }
