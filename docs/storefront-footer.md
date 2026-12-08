@@ -1,0 +1,2 @@
+# Storefront footer polish
+Grouped Explore and Customer care links in compact two-column navigation on mobile, brand logo, social/contact methods, home-screen instructions preserved. Reduced floating contact footprint and safe-area spacing. Skip-to-content and back-to-top links, native keyboard navigation. Mobile menu uses configured logo. Existing settings and data unchanged. Test links, focus, scroll and overflow at 320/390/768/1440 AR/EN; screenshots captured. This is not a complete accessibility audit.
