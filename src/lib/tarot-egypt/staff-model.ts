@@ -1,20 +1,23 @@
 import {z} from 'zod';
 export const staffRoleSchema=z.enum(['orders','finance','support']);
 export type StaffRole=z.infer<typeof staffRoleSchema>;
-export type AdminActor={id:string;email:string;name:string;role:StaffRole|'owner'};
-export type StaffAccount={id:string;email:string;name:string;role:StaffRole;active:boolean;createdAt:string;updatedAt:string};
+export const staffPermissionSchema=z.enum(['status','orderDetails','orderNote','customerTag','paymentStatus']);
+export type StaffPermission=z.infer<typeof staffPermissionSchema>;
+const permissions=z.array(staffPermissionSchema).max(5).refine(v=>new Set(v).size===v.length);
+export const rolePermissions:Record<StaffRole,StaffPermission[]>={orders:['status','orderDetails','orderNote','customerTag'],finance:['paymentStatus'],support:[]};
+export function validPermissions(role:StaffRole,v:StaffPermission[]){return v.every(p=>rolePermissions[role].includes(p))&&(!v.some(p=>p==='orderNote'||p==='customerTag')||v.includes('orderDetails'));}
+export function effectivePermissions(role:StaffRole,v?:StaffPermission[]):StaffPermission[]{return v===undefined?[...rolePermissions[role]]:validPermissions(role,v)?v:[];}
+export type AdminActor={id:string;email:string;name:string;role:StaffRole|'owner';permissions?:StaffPermission[]};
+export type StaffAccount={id:string;email:string;name:string;role:StaffRole;permissions:StaffPermission[]|null;active:boolean;createdAt:string;updatedAt:string};
 const name=z.string().trim().min(2).max(100),email=z.email().max(160).transform(v=>v.toLowerCase()),password=z.string().min(16).max(128);
 export const staffActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('staffRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
  z.object({action:z.literal('staffList')}).strict(),
- z.object({action:z.literal('staffCreate'),name,email,password,role:staffRoleSchema}).strict(),
- z.object({action:z.literal('staffUpdate'),id:z.uuid(),name:name.optional(),role:staffRoleSchema.optional(),active:z.boolean().optional(),password:password.optional()}).strict(),
+ z.object({action:z.literal('staffCreate'),name,email,password,role:staffRoleSchema,permissions:permissions.optional()}).strict(),
+ z.object({action:z.literal('staffUpdate'),id:z.uuid(),name:name.optional(),role:staffRoleSchema.optional(),active:z.boolean().optional(),password:password.optional(),permissions:permissions.nullable().optional()}).strict(),
  z.object({action:z.literal('staffAudit')}).strict()
 ]);
 export type StaffAction=z.infer<typeof staffActionSchema>;
-export function staffCan(role:StaffRole,action:string,reference?:string){
- if(!reference?.startsWith('TE-O-'))return false;
- if(role==='orders')return ['status','orderDetails','orderNote','customerTag'].includes(action);
- if(role==='finance')return action==='paymentStatus';
- return false;
+export function staffCan(role:StaffRole,action:string,reference?:string,permissions?:StaffPermission[]){
+ return !!reference?.startsWith('TE-O-')&&effectivePermissions(role,permissions).some(p=>p===action);
 }
