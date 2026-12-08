@@ -1,4 +1,5 @@
 import 'server-only';
+import {ensureShipmentTables,shipmentEvents,recordShipment,shipmentBlocksCancellation} from './shipment-store';
 import {ensureLoyaltyTables,reconcileLoyalty,loyaltySummary,loyaltyBalance} from './loyalty-store';
 import {ensureCustomerTables,customerActor,customerAccount} from './customer-account-store';
 import type {CustomerAccountAction} from './customer-account-model';
@@ -59,6 +60,7 @@ function db(){
  ensureRecoveryTables(d);
  ensureCustomerTables(d);
  ensureLoyaltyTables(d);
+ ensureShipmentTables(d);
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
  const version='editorial-catalog-v1';
  if(!d.prepare('SELECT 1 FROM tarot_seed_history WHERE version=?').get(version)){
@@ -125,7 +127,7 @@ export function getCustomerActor(token?:string){return customerActor(db(),token)
 export function manageCustomerAccount(a:CustomerAccountAction,token?:string){return transaction(d=>customerAccount(d,a,token,id=>loyaltySummary(d,id,read(d).config.loyalty)));}
 export function mutatePublic(a:PublicAction,accountId?:string){
  if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon,a.governorate,a.redeemPoints,accountId);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
- if(a.action==='track'){const d=db();const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id ASC LIMIT 100').all(x.reference).map(e=>({status:String(e.status),at:String(e.at)}));return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,events,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'})}};}
+ if(a.action==='track'){const d=db();const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id ASC LIMIT 100').all(x.reference).map(e=>({status:String(e.status),at:String(e.at)}));return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,events,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending',shipmentEvents:shipmentEvents(d,x.reference)})}};}
  if(a.action==='availability'){const d=db(),c=read(d).config,s=c.services.find(v=>v.id===a.service);return {slots:s?allowedSlots(c,s,a.date,reserved(d,a.date)):[]};}
  return transaction(d=>{
  if(a.saveToAccount&&!accountId)return {error:'unauthorized'};if(a.action==='checkout'&&a.redeemPoints&&(!a.saveToAccount||!accountId||!a.expected))return {error:'rewardUnavailable'};
@@ -157,6 +159,7 @@ export function mutatePublic(a:PublicAction,accountId?:string){
 }
 function orderDetails(d:DatabaseSync,reference:string){const row=d.prepare("SELECT * FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};const phoneHash=String(row.phone_hash);const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(status='completed'),0) AS completed,coalesce(sum(status='cancelled'),0) AS cancelled FROM tarot_requests WHERE phone_hash=? AND kind='order'").get(phoneHash)!;const history=d.prepare("SELECT reference,status,created_at FROM tarot_requests WHERE phone_hash=? AND kind='order' ORDER BY created_at DESC LIMIT 50").all(phoneHash).map(x=>({reference:String(x.reference),status:String(x.status),createdAt:String(x.created_at)}));const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({status:String(x.status),at:String(x.at)}));const notes=d.prepare('SELECT id,note,at FROM tarot_order_notes WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({id:Number(x.id),note:String(x.note),at:String(x.at)}));const tag=String(d.prepare('SELECT tag FROM tarot_customer_tags WHERE phone_hash=?').get(phoneHash)?.tag??'standard');return {stats:{total:Number(stats.total),completed:Number(stats.completed),cancelled:Number(stats.cancelled)},history,events,notes,tag};}
 export function mutateAdmin(a:AdminAction,actor?:AdminActor){
+ if(a.action==='shipmentRead'||a.action==='shipmentRecord'){if(actor?.role!=='owner')return {error:'forbidden'};if(a.action==='shipmentRead'){const d=db();if(!d.prepare("SELECT 1 FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference))return {error:'notFound'};return {events:shipmentEvents(d,a.reference)};}return transaction(d=>recordShipment(d,a.reference,a.event,actor));}
  if(a.action==='orderDetails')return orderDetails(db(),a.reference);
  if(a.action==='orderNote'||a.action==='customerTag')return transaction(d=>{const row=d.prepare("SELECT phone_hash FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference);if(!row)return {error:'notFound'};const now=new Date().toISOString();if(a.action==='orderNote'){const count=Number(d.prepare('SELECT count(*) AS n FROM tarot_order_notes WHERE reference=?').get(a.reference)?.n);if(count>=100)return {error:'noteLimit'};d.prepare('INSERT INTO tarot_order_notes(reference,note,at) VALUES(?,?,?)').run(a.reference,a.note,now);}else{d.prepare('INSERT INTO tarot_customer_tags(phone_hash,tag,updated_at) VALUES(?,?,?) ON CONFLICT(phone_hash) DO UPDATE SET tag=excluded.tag,updated_at=excluded.updated_at').run(String(row.phone_hash),a.tag,now);}recordAudit(d,actor,a.action,a.reference);return orderDetails(d,a.reference);});
  if(a.action==='analytics')return getAnalytics(a.days);
@@ -181,6 +184,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  if(!transitions[record.status]?.includes(a.status))return {error:'transition'};
  if(a.status==='cancelled'&&record.kind==='order'){
   if(record.payload.paymentStatus==='verified')return {error:'paymentTransition'};
+  if(shipmentBlocksCancellation(d,a.reference))return {error:'shipmentReturnRequired'};
   for(const line of record.payload.items as {id:string;variantId?:string;quantity:number;reservedStock?:boolean}[]){if(line.reservedStock===false)continue;const p=current.config.products.find(p=>p.id===line.id);const target=line.variantId?p?.variations?.items.find(v=>v.id===line.variantId):p;if(!target)return {error:'activeOrderProduct'};if(target.stock+line.quantity>100000)return {error:'stockLimit'};target.stock+=line.quantity;}
   write(d,current.revision,current.config);
  }
