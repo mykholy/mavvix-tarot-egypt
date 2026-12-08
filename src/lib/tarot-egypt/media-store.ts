@@ -43,7 +43,7 @@ export function organizeMedia(d:DatabaseSync,a:MediaAction,actor:AdminActor,used
 
 // A previously selected unsaved asset must remain usable: restore any archived
 // asset referenced by a successful config save in the same transaction.
-export function restoreReferencedMedia(d:DatabaseSync,ids:Iterable<string>,actor?:AdminActor){
+export function restoreReferencedMedia(d:DatabaseSync,ids:Iterable<string>,actor?:AdminActor,action='mediaRestoreReferenced'){
  const restore=d.prepare('DELETE FROM tarot_media_archive WHERE media_id=?');
- for(const id of new Set(ids))if(restore.run(id).changes)recordAudit(d,actor,'mediaRestoreReferenced',id);
+ for(const id of new Set(ids))if(restore.run(id).changes)recordAudit(d,actor,action,id);
 }
