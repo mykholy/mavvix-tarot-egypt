@@ -8,10 +8,16 @@ import {tx,cash,field} from './LiveShared';
 // Keep the typed draft separate from the persisted integer value.
 function BoundedNumber({value,min,max,scale=1,onChange}:{value:number;min:number;max:number;scale?:number;onChange:(value:number)=>void}){
  const [draft,setDraft]=useState<string|null>(null);
- const parse=(raw:string)=>raw.trim()===''?null:Math.round(Number(raw)*scale);
- return <input className={field} type="number" min={min/scale} max={max/scale} step={1/scale} value={draft??String(value/scale)}
- onChange={e=>{const raw=e.target.value;setDraft(raw);const n=parse(raw);if(n!==null&&Number.isSafeInteger(n)&&n>=min&&n<=max)onChange(n)}}
- onBlur={e=>{const n=parse(e.target.value);if(n!==null&&Number.isSafeInteger(n))onChange(Math.min(max,Math.max(min,n)));setDraft(null)}}/>;
+ const parse=(raw:string)=>{
+  const normalized=raw.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace('٫','.');
+  if(!(scale===1?/^\d+$/:/^\d+(?:\.\d{0,2})?$/).test(normalized))return null;
+  const n=Math.round(Number(normalized)*scale);return Number.isSafeInteger(n)?n:null;
+ };
+ const n=draft===null?value:parse(draft);
+ return <input className={field} type="text" inputMode={scale===1?'numeric':'decimal'} dir="ltr" maxLength={12} value={draft??String(value/scale)}
+ aria-invalid={draft!==null&&draft!==''&&(n===null||n<min||n>max)}
+ onChange={e=>{const raw=e.currentTarget.value;setDraft(raw);const next=parse(raw);if(next!==null&&next>=min&&next<=max)onChange(next)}}
+ onBlur={e=>{const next=parse(e.currentTarget.value);if(next!==null)onChange(Math.min(max,Math.max(min,next)));setDraft(null)}}/>;
 }
 export function LoyaltyEditor({locale,config,onChange}:{locale:Lang;config:LiveConfig;onChange:(v:LoyaltySettings)=>void}){
  const t=(a:string,e:string)=>tx(locale,a,e),v=config.loyalty??{enabled:false,spendPerPoint:10000},reward=v.redemption??{enabled:false,valuePerPoint:100,maxPercent:10};
