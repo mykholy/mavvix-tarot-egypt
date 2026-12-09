@@ -1,4 +1,5 @@
 import 'server-only';
+import {ensureAttributionTables,saveAttribution,attributionReport} from './attribution-store';
 import {ensureRefundTables,refundView,recordRefund} from './refund-store';
 import {ensureShipmentTables,shipmentEvents,recordShipment,shipmentBlocksCancellation} from './shipment-store';
 import {ensureLoyaltyTables,reconcileLoyalty,loyaltySummary,loyaltyBalance} from './loyalty-store';
@@ -63,6 +64,7 @@ function db(){
  ensureLoyaltyTables(d);
  ensureShipmentTables(d);
  ensureRefundTables(d);
+ ensureAttributionTables(d);
  d.prepare('INSERT OR IGNORE INTO tarot_config VALUES(1,0,?)').run(JSON.stringify(initialConfig));
  const version='editorial-catalog-v1';
  if(!d.prepare('SELECT 1 FROM tarot_seed_history WHERE version=?').get(version)){
@@ -133,7 +135,8 @@ export function mutatePublic(a:PublicAction,accountId?:string){
  if(a.action==='availability'){const d=db(),c=read(d).config,s=c.services.find(v=>v.id===a.service);return {slots:s?allowedSlots(c,s,a.date,reserved(d,a.date)):[]};}
  return transaction(d=>{
  if(a.saveToAccount&&!accountId)return {error:'unauthorized'};if(a.action==='checkout'&&a.redeemPoints&&(!a.saveToAccount||!accountId||!a.expected))return {error:'rewardUnavailable'};
- const fingerprint=hash(JSON.stringify(a)+(a.saveToAccount?'\0'+accountId:''));const previous=d.prepare('SELECT * FROM tarot_requests WHERE request_id=?').get(a.id);
+ const {attribution,...requestBody}=a;
+ const fingerprint=hash(JSON.stringify(requestBody)+(a.saveToAccount?'\0'+accountId:''));const previous=d.prepare('SELECT * FROM tarot_requests WHERE request_id=?').get(a.id);
  if(previous){if(previous.fingerprint!==fingerprint)return {error:'conflict'};const x=rowRecord(previous);return {receipt:{reference:x.reference,status:x.status,kind:x.kind,createdAt:x.createdAt,...(x.kind==='order'?{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'}:{date:x.payload.date,slot:x.payload.slot})},config:publicConfig(read(d).config)};}
  const {revision,config:c}=read(d);const now=new Date().toISOString();const kind=a.action==='checkout'?'order':'booking';let payload:Record<string,unknown>;
  if(a.action==='checkout'){
@@ -152,6 +155,7 @@ export function mutatePublic(a:PublicAction,accountId?:string){
  }
  const reference='TE-'+(kind==='order'?'O':'B')+'-'+randomBytes(8).toString('hex').toUpperCase();
  d.prepare('INSERT INTO tarot_requests VALUES(?,?,?,?,?,?,?,?,?)').run(reference,a.id,fingerprint,kind,now,now,'pending',hash(a.customer.phone),JSON.stringify(payload));
+ if(attribution)saveAttribution(d,reference,attribution);
  if(a.saveToAccount&&accountId)d.prepare('INSERT INTO tarot_customer_requests VALUES(?,?)').run(reference,accountId);
  if(a.action==='checkout')completeRecovery(d,a.recoveryToken,a.items,a.customer.phone,reference);
  if(kind==='order'&&payload.promotion){const used=payload.promotion as {id:string};d.prepare('INSERT INTO tarot_promotion_uses VALUES(?,?,?)').run(used.id,reference,now);}
@@ -221,7 +225,7 @@ export function getAnalytics(days:AnalyticsDays):LiveAnalytics{
  const recent=d.prepare(`SELECT reference,kind,status,created_at FROM tarot_requests WHERE ${range} ORDER BY created_at DESC,reference LIMIT 8`).all(from,to).map(x=>({reference:String(x.reference),kind:x.kind as 'order'|'booking',status:x.status as OrderStatus,createdAt:String(x.created_at)}));
  const products=read(d).config.products,active=products.filter(p=>p.visible),stocked=active.filter(p=>!p.requestOnly);
  const inventory={published:active.length,hidden:products.length-active.length,requestOnly:active.filter(p=>p.requestOnly).length,inStock:stocked.filter(p=>productStock(p)>0).length,lowStock:stocked.filter(p=>productStock(p)>0&&productStock(p)<=5).length,outOfStock:stocked.filter(p=>productStock(p)===0).length};
- const result={days,from:dates[0],to:today,asOf:now.toISOString(),orders:Number(stats.orders),bookings:Number(stats.bookings),pending:Number(stats.pending),confirmed:Number(stats.confirmed),completed:Number(stats.completed),cancelled:Number(stats.cancelled),orderValue:Number(stats.orderValue),bookingValue:Number(stats.bookingValue),completedValue:Number(stats.completedValue),unknownShipping:Number(stats.unknownShipping),daily,statuses,topProducts,inventory,recent};
+ const result={attribution:attributionReport(d,from,to),days,from:dates[0],to:today,asOf:now.toISOString(),orders:Number(stats.orders),bookings:Number(stats.bookings),pending:Number(stats.pending),confirmed:Number(stats.confirmed),completed:Number(stats.completed),cancelled:Number(stats.cancelled),orderValue:Number(stats.orderValue),bookingValue:Number(stats.bookingValue),completedValue:Number(stats.completedValue),unknownShipping:Number(stats.unknownShipping),daily,statuses,topProducts,inventory,recent};
  d.exec('COMMIT');return result;
  }catch(e){d.exec('ROLLBACK');throw e;}
 }
