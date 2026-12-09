@@ -11,7 +11,10 @@
     "db:seed": "node scripts/tarot-db-migrate.mjs",
     "test:db": "node scripts/tarot-db-migrate-qa.mjs",
     "test:media": "node scripts/verify-tarot-generated-media.mjs",
-    "test:e2e": "node scripts/tarot-live-qa.mjs"
+    "test:e2e": "node scripts/tarot-live-qa.mjs",
+    "db:backup": "node scripts/tarot-db-backup.mjs backup",
+    "db:restore-drill": "node scripts/tarot-db-backup.mjs restore-drill",
+    "test:backup": "node scripts/tarot-db-backup-qa.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
