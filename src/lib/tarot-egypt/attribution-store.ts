@@ -1,6 +1,6 @@
 import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
-import type {Attribution,AttributionBucket,AttributionReport,AttributionRow} from './attribution-model';
+import {channelKeys,type ChannelKey,type Attribution,type AttributionBucket,type AttributionReport,type AttributionRow} from './attribution-model';
 export function ensureAttributionTables(d:DatabaseSync){
  d.exec(`CREATE TABLE IF NOT EXISTS tarot_request_attribution(
  reference TEXT PRIMARY KEY REFERENCES tarot_requests(reference) ON DELETE CASCADE,
@@ -20,6 +20,9 @@ export function attributionReport(d:DatabaseSync,from:string,to:string):Attribut
  const rows=d.prepare("SELECT a.source,a.medium,a.campaign,"+aggregate+base+" AND a.source IS NOT NULL GROUP BY a.source,a.medium,a.campaign ORDER BY orders+bookings DESC,a.source,a.medium,a.campaign LIMIT 20").all(from,to).map(r=>({source:String(r.source),medium:r.medium===null?null:String(r.medium),campaign:r.campaign===null?null:String(r.campaign),...bucket(r)})) satisfies AttributionRow[];
  const tagged=bucket(d.prepare("SELECT "+aggregate+base+" AND a.source IS NOT NULL").get(from,to)??{});
  const untagged=bucket(d.prepare("SELECT "+aggregate+base+" AND a.source IS NULL").get(from,to)??{});
+ const channelCase="CASE WHEN a.source IN ('meta','facebook','fb','instagram','ig') THEN 'meta' WHEN a.source IN ('tiktok','tik-tok','tt') THEN 'tiktok' WHEN a.source IN ('snapchat','snap') THEN 'snapchat' WHEN a.source IN ('google','googleads','google-ads','youtube') THEN 'google' ELSE 'other' END";
+ const channelRows=d.prepare("SELECT "+channelCase+" channel,"+aggregate+base+" AND a.source IS NOT NULL GROUP BY channel").all(from,to);
+ const channels=channelKeys.map(channel=>({channel,...bucket(channelRows.find(row=>row.channel===channel)??{})}));
  const visible=rows.reduce<AttributionBucket>(sum,zero());
- return {tagged,untagged,rows,other:{orders:tagged.orders-visible.orders,bookings:tagged.bookings-visible.bookings,value:tagged.value-visible.value}};
+ return {channels,tagged,untagged,rows,other:{orders:tagged.orders-visible.orders,bookings:tagged.bookings-visible.bookings,value:tagged.value-visible.value}};
 }
