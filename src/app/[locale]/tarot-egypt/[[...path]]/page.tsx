@@ -2,6 +2,7 @@ import {notFound} from 'next/navigation';
 import {cookies} from 'next/headers';
 import {CUSTOMER_COOKIE} from '@/lib/tarot-egypt/customer-account-store';
 import {liveEnabled,getPublic,getAdmin,adminActor,ADMIN_COOKIE,getCustomerActor} from '@/lib/tarot-egypt/live-store';
+import {aiGatewayConfig} from '@/lib/tarot-egypt/ai-concierge-server';
 import {LiveStorefront} from '@/components/tarot-egypt/LiveStorefront';
 import {AdminLogin,LiveAdmin} from '@/components/tarot-egypt/LiveAdmin';
 import {StaffWorkspace} from '@/components/tarot-egypt/StaffWorkspace';
@@ -21,5 +22,5 @@ export default async function Page({params}:Props){
  const config=getPublic();
  if(path.length>2||(path.length===1&&!['shop','sessions','about','guide','track','privacy','terms','gifts','journal','faq','contact','account'].includes(path[0]))||(path.length===2&&!(path[0]==='products'&&config.products.some(x=>x.id===path[1])||path[0]==='collections'&&config.categories.some(x=>x.id===path[1])||path[0]==='journal'&&config.articles?.some(x=>x.id===path[1])||path[0]==='campaigns'&&config.campaigns?.some(x=>x.id===path[1]))))notFound();
  const schema=path[0]==='products'&&path.length===2?productStructuredData(config,locale,path[1]):null;
- return <>{schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(schema).replace(/</g,'\\u003c')}}/>}<LiveStorefront key={locale+'/'+path.join('/')} locale={locale} initial={config} path={path} customerSignedIn={!!getCustomerActor((await cookies()).get(CUSTOMER_COOKIE)?.value)}/></>;
+ return <>{schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(schema).replace(/</g,'\\u003c')}}/>}<LiveStorefront key={locale+'/'+path.join('/')} locale={locale} initial={config} path={path} aiEnabled={!!aiGatewayConfig()} customerSignedIn={!!getCustomerActor((await cookies()).get(CUSTOMER_COOKIE)?.value)}/></>;
 }
