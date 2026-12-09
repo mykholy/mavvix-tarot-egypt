@@ -1,3 +1,4 @@
+import {orderFunnel} from './order-funnel-store';
 import {promotionPerformance} from './promotion-performance-store';
 import {customerDirectory} from './customer-directory-store';
 import {listOwnerOrders,readOwnerOrder,exportOwnerOrders} from './owner-orders-store';
@@ -167,7 +168,20 @@ export function mutatePublic(a:PublicAction,accountId?:string){
  });
 }
 function orderDetails(d:DatabaseSync,reference:string){const row=d.prepare("SELECT * FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};const phoneHash=String(row.phone_hash);const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(status='completed'),0) AS completed,coalesce(sum(status='cancelled'),0) AS cancelled FROM tarot_requests WHERE phone_hash=? AND kind='order'").get(phoneHash)!;const history=d.prepare("SELECT reference,status,created_at FROM tarot_requests WHERE phone_hash=? AND kind='order' ORDER BY created_at DESC LIMIT 50").all(phoneHash).map(x=>({reference:String(x.reference),status:String(x.status),createdAt:String(x.created_at)}));const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({status:String(x.status),at:String(x.at)}));const notes=d.prepare('SELECT id,note,at FROM tarot_order_notes WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({id:Number(x.id),note:String(x.note),at:String(x.at)}));const tag=String(d.prepare('SELECT tag FROM tarot_customer_tags WHERE phone_hash=?').get(phoneHash)?.tag??'standard');return {stats:{total:Number(stats.total),completed:Number(stats.completed),cancelled:Number(stats.cancelled)},history,events,notes,tag};}
+function bulkOrderPreview(d:DatabaseSync,a:{references:string[];target:'confirmed'|'processing'}){
+ const rows=a.references.slice().sort().map(reference=>{const row=d.prepare("SELECT status,updated_at,payload FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);return {reference,status:row?String(row.status):'missing',updated:row?String(row.updated_at):'',payload:row?String(row.payload):'',eligible:!!row&&row.status===(a.target==='confirmed'?'pending':'confirmed')&&!JSON.parse(String(row.payload)).refundedAmount}});
+ return {rows:rows.map(({reference,status,eligible})=>({reference,status,eligible})),eligible:rows.filter(row=>row.eligible).length,token:hash(JSON.stringify([a.target,rows]))};
+}
 export function mutateAdmin(a:AdminAction,actor?:AdminActor){
+ if(a.action==='ownerBulkPreview'||a.action==='ownerBulkApply'){
+  if(actor?.role!=='owner')return {error:'forbidden'};
+  if(a.action==='ownerBulkPreview')return bulkOrderPreview(db(),a);
+  return transaction(d=>{const preview=bulkOrderPreview(d,a);if(preview.token!==a.token||preview.eligible!==a.references.length)return {error:'transition'};
+   const now=new Date().toISOString();
+   for(const reference of a.references){d.prepare('UPDATE tarot_requests SET status=?,updated_at=? WHERE reference=?').run(a.target,now,reference);d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(reference,a.target,now);reconcileLoyalty(d,reference,now);recordAudit(d,actor,'status:'+a.target,reference)}
+   return {updated:a.references.length};
+  });
+ }
  if(a.action==='ownerCustomerList'){if(actor?.role!=='owner')return {error:'forbidden'};return customerDirectory(db(),a);}
  if(a.action==='ownerOrderList'||a.action==='ownerOrderRead'||a.action==='ownerOrderExport'){if(actor?.role!=='owner')return {error:'forbidden'};return a.action==='ownerOrderList'?listOwnerOrders(db(),a):a.action==='ownerOrderExport'?exportOwnerOrders(db(),a):readOwnerOrder(db(),a.reference);}
  if(a.action==='refundRead'||a.action==='refundRecord'){if(actor?.role!=='owner')return {error:'forbidden'};return a.action==='refundRead'?refundView(db(),a.reference):transaction(d=>recordRefund(d,a.reference,a.amount,a.evidence,actor));}
@@ -213,7 +227,6 @@ function cairoMidnight(date:string){
  while(hi-lo>1){const mid=Math.floor((lo+hi)/2);const parts=fmt.formatToParts(mid),get=(key:string)=>parts.find(p=>p.type===key)?.value??'';if(get('year')+'-'+get('month')+'-'+get('day')<date)lo=mid;else hi=mid;}
  return new Date(hi).toISOString();
 }
-import {orderFunnel} from './order-funnel-store';
 export function getAnalytics(days:AnalyticsDays):LiveAnalytics{
  const d=db(),now=new Date(),today=cairoNow(now).date,mid=Date.parse(today+'T00:00:00Z');
  const dates=Array.from({length:days+1},(_,i)=>new Date(mid+(i-days+1)*86400000).toISOString().slice(0,10));
