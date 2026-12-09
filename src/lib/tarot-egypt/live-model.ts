@@ -1,3 +1,4 @@
+import {ownerOrderActions} from './owner-orders-model';
 import {attributionSchema,type AttributionReport} from './attribution-model';
 import {refundActions} from './refund-model';
 import {shipmentActions} from './shipment-model';
@@ -122,6 +123,7 @@ export const publicActionSchema=z.discriminatedUnion('action',[
 ]);
 export type PublicAction=z.infer<typeof publicActionSchema>;
 export const adminActionSchema=z.discriminatedUnion('action',[
+ ...ownerOrderActions,
  ...shipmentActions,
  ...refundActions,
  z.object({action:z.literal('save'),revision:z.number().int().nonnegative(),config:configSchema}).strict(),
