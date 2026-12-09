@@ -5,7 +5,10 @@ export const attributionSchema=z.object({source:tag,medium:tag.optional(),campai
 export type Attribution=z.infer<typeof attributionSchema>;
 export type AttributionBucket={orders:number;bookings:number;value:number};
 export type AttributionRow=AttributionBucket & {source:string;medium:string|null;campaign:string|null};
-export type AttributionReport={tagged:AttributionBucket;untagged:AttributionBucket;other:AttributionBucket;rows:AttributionRow[]};
+export const channelKeys=['meta','tiktok','snapchat','google','other'] as const;
+export type ChannelKey=typeof channelKeys[number];
+export type ChannelBucket=AttributionBucket & {channel:ChannelKey};
+export type AttributionReport={channels:ChannelBucket[];tagged:AttributionBucket;untagged:AttributionBucket;other:AttributionBucket;rows:AttributionRow[]};
 export function parseCampaign(params:URLSearchParams):Attribution|undefined{
  const source=params.get('utm_source');if(!source)return;
  const medium=params.get('utm_medium'),campaign=params.get('utm_campaign');
