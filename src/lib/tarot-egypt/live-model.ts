@@ -1,4 +1,5 @@
 import type {PromotionPerformance} from './promotion-performance-model';
+import {bulkOrderActions} from './bulk-order-model';
 import {ownerOrderActions} from './owner-orders-model';
 import {customerDirectorySchema} from './customer-directory-model';
 import {attributionSchema,type AttributionReport} from './attribution-model';
@@ -126,6 +127,7 @@ export const publicActionSchema=z.discriminatedUnion('action',[
 export type PublicAction=z.infer<typeof publicActionSchema>;
 export const adminActionSchema=z.discriminatedUnion('action',[
  ...ownerOrderActions,
+ ...bulkOrderActions,
  customerDirectorySchema,
  ...shipmentActions,
  ...refundActions,
