@@ -1,3 +1,4 @@
+import {attributionSchema,type AttributionReport} from './attribution-model';
 import {refundActions} from './refund-model';
 import {shipmentActions} from './shipment-model';
 import {z} from 'zod';
@@ -114,8 +115,8 @@ const address=z.object({country:z.string().trim().min(2).max(80),governorate:z.s
 export const cartItems=z.array(z.object({id:slug,variantId:slug.optional(),quantity:z.number().int().min(1).max(50)}).strict()).min(1).max(50).refine(v=>unique(v.map(x=>x.id+':'+(x.variantId??''))));
 export const publicActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('quote'),redeemPoints:z.number().int().min(1).max(1000000).optional(),items:cartItems,governorate:z.string().max(60).optional(),coupon:couponSchema.optional()}).strict(),
- z.object({action:z.literal('checkout'),redeemPoints:z.number().int().min(1).max(1000000).optional(),id:z.uuid(),saveToAccount:z.literal(true).optional(),recoveryToken:z.string().regex(/^[a-f0-9]{64}$/).optional(),customer:contact,address,paymentMethod:paymentMethodSchema.optional(),coupon:couponSchema.optional(),expected:z.object({subtotal:z.number().int().nonnegative().max(250000000000),discount:z.number().int().nonnegative().max(250000000000),shipping:z.number().int().nonnegative().nullable()}).strict().optional(),items:cartItems}).strict(),
- z.object({action:z.literal('book'),id:z.uuid(),saveToAccount:z.literal(true).optional(),service:slug,date,slot:clock,customer:contact}).strict(),
+ z.object({action:z.literal('checkout'),attribution:attributionSchema.optional(),redeemPoints:z.number().int().min(1).max(1000000).optional(),id:z.uuid(),saveToAccount:z.literal(true).optional(),recoveryToken:z.string().regex(/^[a-f0-9]{64}$/).optional(),customer:contact,address,paymentMethod:paymentMethodSchema.optional(),coupon:couponSchema.optional(),expected:z.object({subtotal:z.number().int().nonnegative().max(250000000000),discount:z.number().int().nonnegative().max(250000000000),shipping:z.number().int().nonnegative().nullable()}).strict().optional(),items:cartItems}).strict(),
+ z.object({action:z.literal('book'),attribution:attributionSchema.optional(),id:z.uuid(),saveToAccount:z.literal(true).optional(),service:slug,date,slot:clock,customer:contact}).strict(),
  z.object({action:z.literal('track'),reference:z.string().trim().toUpperCase().regex(/^TE-[OB]-[A-F0-9]{16}$/),phone}).strict(),
  z.object({action:z.literal('availability'),service:slug,date}).strict()
 ]);
@@ -149,4 +150,4 @@ export function allowedSlots(config:LiveConfig,service:LiveService,date:string,r
 export const imagePath=(id:string)=>'/api/tarot-egypt/media/'+id;
 
 export type AnalyticsDays=7|30|90;
-export type LiveAnalytics={days:AnalyticsDays;from:string;to:string;asOf:string;orders:number;bookings:number;pending:number;confirmed:number;completed:number;cancelled:number;orderValue:number;bookingValue:number;completedValue:number;unknownShipping:number;daily:{date:string;orders:number;bookings:number;value:number}[];statuses:{kind:'order'|'booking';status:OrderStatus;count:number}[];topProducts:{id:string;name:{ar:string;en:string};quantity:number;value:number}[];inventory:{published:number;hidden:number;requestOnly:number;inStock:number;lowStock:number;outOfStock:number};recent:{reference:string;kind:'order'|'booking';status:OrderStatus;createdAt:string}[]};
+export type LiveAnalytics={attribution:AttributionReport;days:AnalyticsDays;from:string;to:string;asOf:string;orders:number;bookings:number;pending:number;confirmed:number;completed:number;cancelled:number;orderValue:number;bookingValue:number;completedValue:number;unknownShipping:number;daily:{date:string;orders:number;bookings:number;value:number}[];statuses:{kind:'order'|'booking';status:OrderStatus;count:number}[];topProducts:{id:string;name:{ar:string;en:string};quantity:number;value:number}[];inventory:{published:number;hidden:number;requestOnly:number;inStock:number;lowStock:number;outOfStock:number};recent:{reference:string;kind:'order'|'booking';status:OrderStatus;createdAt:string}[]};
