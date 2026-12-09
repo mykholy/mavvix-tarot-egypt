@@ -1,0 +1,1 @@
+Owner order detail polish: auto-loaded private timeline and notes without repeating the customer history, progressive history display (5 initially, +10), reset state on order changes, immediate refresh after shipment record, focus restoration and reduced-motion existing styles. Staff default collapsible view unchanged; all actions use existing permission-checked endpoints.
