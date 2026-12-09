@@ -32,3 +32,12 @@ Build and preflight before stopping the previous process; migrate with all write
 For a truly new store only, supply TAROT_ALLOW_EMPTY_DB=1 for the first deployment, remove immediately afterward. Existing DB without recognized seed markers is refused; inspect a copy rather than reseeding. The migration makes an online verified backup, checks integrity and preserves configuration and existing protected row counts. Off-site encrypted backup and retention must be set independently. Future schema/config migrations must be reviewed, versioned and tested; a successful CI does not prove production backup or cutover.
 
 The migration uses the native node:sqlite backup API when available, otherwise SQLite VACUUM INTO with a bound destination path and read-only source. Both paths verify the resulting database and compare protected state. No raw WAL file copying is used. Node 22.14.0 can deploy without upgrading Node across the server.
+
+## Standalone backup and restore drill
+Create private directories outside the checkout (mode 0700). Run as the deployment owner, not root:
+```bash
+npm run db:backup -- /home/forge/tarot-egypt-storage/backups
+# Use the two exact paths printed by the backup command:
+npm run db:restore-drill -- /absolute/snapshot.sqlite /absolute/snapshot.sqlite.manifest.json /home/forge/tarot-egypt-storage/restore-drills
+```
+The backup uses SQLite's online snapshot API or VACUUM INTO on the read-only live source, verifies integrity and FK constraints, and records SHA256, bytes, config digest and all Tarot table counts in a private manifest. The drill creates a new isolated copy and verifies exact bytes and state; it never overwrites or starts the production database. The CI test uses synthetic WAL data and checks media bytes, live write isolation, tampering and permissions. A checksum is corruption detection, not authentication: keep backup and manifest in authenticated encrypted offsite storage with controlled retention. Run an application smoke test against the drill copy with a separate loopback server and disabled providers before a real recovery; manually plan cutover with writers stopped and preserve newer transactions. Remove drill copies according to your retention policy. No automated production restore, encryption or remote upload is included.
