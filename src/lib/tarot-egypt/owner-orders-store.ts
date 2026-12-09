@@ -1,6 +1,6 @@
 import 'server-only';
 import type {DatabaseSync,SQLInputValue} from 'node:sqlite';
-import type {LiveRecord,OrderStatus} from './live-model';
+import {normalizePhone,type LiveRecord,type OrderStatus} from './live-model';
 import type {OrderListInput,OrderRow,OrderMetrics,OwnerOrderList,OwnerOrderDetail,PaymentState,DeliveryState} from './owner-orders-model';
 const payment="CASE WHEN coalesce(json_extract(r.payload,'$.refundedAmount'),0)>0 THEN 'refunded' WHEN json_extract(r.payload,'$.paymentStatus')='verified' THEN 'verified' ELSE 'pending' END";
 const delivery="coalesce((SELECT e.status FROM tarot_shipment_events e WHERE e.reference=r.reference ORDER BY e.id DESC LIMIT 1),'unrecorded')";
@@ -9,7 +9,7 @@ const columns="r.reference,r.created_at,r.status,json_extract(r.payload,'$.custo
 const row=(v:Record<string,unknown>):OrderRow=>({reference:String(v.reference),createdAt:String(v.created_at),status:v.status as OrderStatus,name:String(v.name??''),phone:String(v.phone??''),city:String(v.city??''),total:typeof v.total==='number'?v.total:null,payment:v.payment as PaymentState,delivery:v.delivery as DeliveryState,items:Number(v.items)});
 export function listOwnerOrders(d:DatabaseSync,a:OrderListInput):OwnerOrderList{
  const clauses=["r.kind='order'"],args:SQLInputValue[]=[];
- if(a.query){const q=a.query.trim();clauses.push("(instr(lower(r.reference),lower(?))>0 OR instr(lower(coalesce(json_extract(r.payload,'$.customer.name'),'')),lower(?))>0 OR instr(coalesce(json_extract(r.payload,'$.customer.phone'),''),?)>0 OR instr(lower(coalesce(json_extract(r.payload,'$.customer.email'),'')),lower(?))>0)");args.push(q,q,q,q)}
+ if(a.query){const q=a.query.trim();clauses.push("(instr(lower(r.reference),lower(?))>0 OR instr(lower(coalesce(json_extract(r.payload,'$.customer.name'),'')),lower(?))>0 OR instr(coalesce(json_extract(r.payload,'$.customer.phone'),''),?)>0 OR instr(lower(coalesce(json_extract(r.payload,'$.customer.email'),'')),lower(?))>0)");args.push(q,q,/^[+\d٠-٩۰-۹\s()-]+$/.test(q)?normalizePhone(q)||q:q,q)}
  if(a.status){clauses.push("r.status=?");args.push(a.status)}
  if(a.payment){clauses.push("("+payment+")=?");args.push(a.payment)}
  if(a.delivery){clauses.push("("+delivery+")=?");args.push(a.delivery)}
