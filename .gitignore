@@ -13,3 +13,10 @@ test-results/
 coverage/
 backups/
 *.log
+
+*.sqlite.manifest.json
+*.db.manifest.json
+*.pem
+*.key
+*.p12
+*.pfx
