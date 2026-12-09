@@ -1,7 +1,8 @@
 import {z} from 'zod';
 import type {LiveRecord,OrderStatus} from './live-model';
 export const orderStatuses=['pending','confirmed','processing','shipped','completed','cancelled'] as const;
-const orderFilters={query:z.string().trim().max(120).optional(),status:z.enum(orderStatuses).optional(),payment:z.enum(['pending','verified','refunded']).optional(),delivery:z.enum(['unrecorded','dispatched','delivered','returned']).optional(),sort:z.enum(['newest','oldest','valueHigh','valueLow']).optional(),from:z.iso.date().optional(),to:z.iso.date().optional()};
+const localDate=z.iso.date().refine(day=>day>='2000-01-01'&&day<='2099-12-31');
+const orderFilters={query:z.string().trim().max(120).optional(),status:z.enum(orderStatuses).optional(),payment:z.enum(['pending','verified','refunded']).optional(),delivery:z.enum(['unrecorded','dispatched','delivered','returned']).optional(),sort:z.enum(['newest','oldest','valueHigh','valueLow']).optional(),from:localDate.optional(),to:localDate.optional()};
 export const orderListSchema=z.object({action:z.literal('ownerOrderList'),...orderFilters,page:z.number().int().min(1).max(100000).optional(),size:z.union([z.literal(10),z.literal(25),z.literal(50)]).optional()}).strict();
 export const orderExportSchema=z.object({action:z.literal('ownerOrderExport'),...orderFilters}).strict();
 export const ownerOrderActions=[orderListSchema,orderExportSchema,z.object({action:z.literal('ownerOrderRead'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/)}).strict()] as const;

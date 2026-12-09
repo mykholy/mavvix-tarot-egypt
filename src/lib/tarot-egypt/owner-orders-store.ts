@@ -8,12 +8,12 @@ const total="json_extract(r.payload,'$.total')";
 const columns="r.reference,r.created_at,r.status,json_extract(r.payload,'$.customer.name') name,json_extract(r.payload,'$.customer.phone') phone,json_extract(r.payload,'$.address.city') city,"+total+" total,"+payment+" payment,"+delivery+" delivery,coalesce((SELECT sum(json_extract(value,'$.quantity')) FROM json_each(r.payload,'$.items')),0) items";
 const row=(v:Record<string,unknown>):OrderRow=>({reference:String(v.reference),createdAt:String(v.created_at),status:v.status as OrderStatus,name:String(v.name??''),phone:String(v.phone??''),city:String(v.city??''),total:typeof v.total==='number'?v.total:null,payment:v.payment as PaymentState,delivery:v.delivery as DeliveryState,items:Number(v.items)});
 function cairoMidnight(day:string){
- const desired=Date.parse(day+'T00:00:00Z'),formatter=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
- let instant=desired;for(let i=0;i<4;i++){const parts=Object.fromEntries(formatter.formatToParts(new Date(instant)).map(p=>[p.type,p.value]));const local=Date.parse(parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute+':'+parts.second+'Z');const delta=desired-local;if(!delta)break;instant+=delta}
- // Cairo can skip midnight at DST start; the first representable instant of the requested day is the boundary.
- for(let i=0;i<3;i++){const previous=instant-3600000;const p=Object.fromEntries(formatter.formatToParts(new Date(previous)).map(x=>[x.type,x.value]));if(p.year+'-'+p.month+'-'+p.day!==day)break;instant=previous}
- const p=Object.fromEntries(formatter.formatToParts(new Date(instant)).map(x=>[x.type,x.value]));if(p.year+'-'+p.month+'-'+p.day<day)instant+=3600000;
- return new Date(instant).toISOString();
+ // Binary-search the first UTC millisecond belonging to the Cairo calendar day.
+ // Handles skipped midnight at DST start without hard-coded offset assumptions.
+ const desired=Date.parse(day+'T00:00:00Z'),formatter=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'});
+ let lo=desired-36*3600000,hi=desired+36*3600000;
+ while(lo<hi){const mid=Math.floor((lo+hi)/2),parts=Object.fromEntries(formatter.formatToParts(new Date(mid)).map(p=>[p.type,p.value]));if(parts.year+'-'+parts.month+'-'+parts.day<day)lo=mid+1;else hi=mid}
+ return new Date(lo).toISOString();
 }
 function filters(a:OrderListInput|OrderExportInput){
  const clauses=["r.kind='order'"],args:SQLInputValue[]=[];
