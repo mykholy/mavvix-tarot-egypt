@@ -16,5 +16,5 @@ export async function POST(request:NextRequest){
  let size=0,raw:unknown;const chunks:Uint8Array[]=[];
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return json({error:'tooLarge'},413)}chunks.push(value)}raw=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{return json({error:'invalid'},400)}finally{reader.releaseLock()}
  const parsed=aiRecommendationSchema.safeParse(raw);if(!parsed.success)return json({error:'invalid'},422);
- try{return json(await rankConcierge(getPublic(),parsed.data))}catch{return json({error:'unavailable'},503)}
+ try{const config=getPublic();if(config.storefrontAssistance?.concierge===false||config.storefrontAssistance?.aiRanking===false)return json({error:'disabled'},404);return json(await rankConcierge(config,parsed.data))}catch{return json({error:'unavailable'},503)}
 }
