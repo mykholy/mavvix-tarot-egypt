@@ -97,6 +97,7 @@ function read(d=db()){const row=d.prepare('SELECT revision,document FROM tarot_c
 function write(d:DatabaseSync,revision:number,config:LiveConfig){d.prepare('UPDATE tarot_config SET revision=?,document=? WHERE id=1').run(revision+1,JSON.stringify(config));}
 function rowRecord(row:Record<string,unknown>):LiveRecord{return {reference:String(row.reference),kind:row.kind as LiveRecord['kind'],status:row.status as OrderStatus,createdAt:String(row.created_at),updatedAt:String(row.updated_at),payload:JSON.parse(String(row.payload))};}
 export function getPublic(){return publicConfig(read().config);}
+export function getAdLandingSettings(){const {config}=read();return {settings:config.adPixels,brand:config.brand};}
 export function getAdmin(page=1,query='',kind?:'order'|'booking'){
  const d=db(),where='WHERE (? IS NULL OR kind=?) AND (? = \'\' OR instr(lower(reference),lower(?))>0 OR instr(lower(payload),lower(?))>0)';
  const args=[kind??null,kind??null,query,query,query] as const;
@@ -111,7 +112,7 @@ export function adminLogin(email:string,password:string){const s=secret();if(!s)
 export function adminLogout(token:string|undefined){if(token&&/^[a-f0-9]{64}$/.test(token))transaction(d=>{d.prepare('DELETE FROM tarot_admin_sessions WHERE token_hash=?').run(hash(token));staffLogout(d,token);});}
 export function manageStaff(a:StaffAction,actor:AdminActor){const s=secret();if(!s)return {error:'unauthorized'};return !['staffRead','staffList','staffAudit','staffRoleList'].includes(a.action)?transaction(d=>staffAdmin(d,a,actor,s.email)):staffAdmin(db(),a,actor,s.email);}
 function reserved(d:DatabaseSync,date:string){return d.prepare("SELECT payload FROM tarot_requests WHERE kind='booking' AND status!='cancelled' AND json_extract(payload,'$.date')=?").all(date).map(x=>{const p=JSON.parse(String(x.payload));return {start:minutes(p.slot),end:minutes(p.slot)+p.duration};});}
-function images(c:LiveConfig){return [c.logo,...marketingImages(c.marketing),...(c.campaigns??[]).flatMap(campaignImages),...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.flatMap(x=>[x.image,...richImages(x.richDescription),...wysiwygImages(x.wysiwygDescription),...(x.details?.gallery??[]),...(x.variations?.items??[]).map(v=>v.image)]),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).flatMap(x=>[x.image,...richImages(x.richBody),...wysiwygImages(x.wysiwygBody)]),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
+function images(c:LiveConfig){return [c.logo,c.adPixels?.image,...marketingImages(c.marketing),...(c.campaigns??[]).flatMap(campaignImages),...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.flatMap(x=>[x.image,...richImages(x.richDescription),...wysiwygImages(x.wysiwygDescription),...(x.details?.gallery??[]),...(x.variations?.items??[]).map(v=>v.image)]),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).flatMap(x=>[x.image,...richImages(x.richBody),...wysiwygImages(x.wysiwygBody)]),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
 export function storeMedia(bytes:Uint8Array,actor:AdminActor){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}restoreReferencedMedia(d,[id],actor,'mediaRestoreUpload');return id;});}
 export function manageMedia(a:MediaAction,actor:AdminActor){return transaction(d=>organizeMedia(d,a,actor,new Set(images(read(d).config))));}
 export function listMedia(page:number,folder='all',query=''):MediaListing{
@@ -123,7 +124,14 @@ export function listMedia(page:number,folder='all',query=''):MediaListing{
  const folders=d.prepare('SELECT f.id,f.name,count(CASE WHEN ma.media_id IS NULL THEN md.media_id END) AS n FROM tarot_media_folders f LEFT JOIN tarot_media_metadata md ON md.folder_id=f.id LEFT JOIN tarot_media_archive ma ON ma.media_id=md.media_id GROUP BY f.id ORDER BY f.name').all().map(row=>({id:String(row.id),name:String(row.name),count:Number(row.n)}));
  return {page:current,pages,total,folders,items:rows.map(row=>({id:String(row.id),createdAt:String(row.created_at),size:Number(row.size),used:used.has(String(row.id)),archived:row.archived_id!=null,folderId:row.folder_id===null?null:String(row.folder_id),title:String(row.title)}))};
 }
-export function readMedia(id:string,admin=false){if(!/^[a-f0-9]{64}$/.test(id)||(!admin&&!images(getPublic()).includes(id)))return null;return db().prepare('SELECT bytes FROM tarot_media WHERE id=?').get(id)?.bytes as Uint8Array|undefined;}
+export function readMedia(id:string,admin=false){
+ if(!/^[a-f0-9]{64}$/.test(id))return null;
+ const d=db();
+ if(!admin){const {config}=read(d),landing=config.adPixels;
+  if(!(landing?.enabled&&landing.image===id)&&!images(publicConfig(config)).includes(id))return null;
+ }
+ return d.prepare('SELECT bytes FROM tarot_media WHERE id=?').get(id)?.bytes as Uint8Array|undefined;
+}
 function cartLines(c:LiveConfig,items:Extract<PublicAction,{action:'quote'}>['items']){
   const lines=[];for(const line of items){const p=c.products.find(x=>x.id===line.id&&x.visible);if(!p)return {error:'stock'};const v=p.variations?.items.find(v=>v.id===line.variantId&&v.visible);if((p.variations&&!v)||(!p.variations&&line.variantId))return {error:'variantUnavailable'};const unitPrice=v?v.price:p.price,stock=v?v.stock:p.stock;if(unitPrice===null||(!p.requestOnly&&stock<line.quantity))return {error:'stock'};const name=v?{ar:p.name.ar+' — '+variantLabel(p,v,'ar'),en:p.name.en+' — '+variantLabel(p,v,'en')}:p.name;lines.push({id:p.id,category:p.category,name,quantity:line.quantity,unitPrice,reservedStock:!p.requestOnly,...(v?{variantId:v.id,sku:v.sku,variantOptions:v.options}: {})});}
  return {lines};
@@ -193,11 +201,14 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  const result=transaction(d=>{
  const current=read(d);
  if(a.action==='save'){
+  if(actor?.role!=='owner')return {error:'forbidden'};
   if(a.revision!==current.revision)return {error:'conflict'};
   if(images(a.config).some(id=>!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)))return {error:'missingImage'};
   // Existing active orders must remain restockable; archived products may be hidden.
   const active=d.prepare("SELECT payload FROM tarot_requests WHERE kind='order' AND status NOT IN ('cancelled','completed')").all();
   if(active.some(row=>JSON.parse(String(row.payload)).items.some((line:{id:string;variantId?:string;reservedStock?:boolean;sku?:string;variantOptions?:Record<string,string>})=>{const p=a.config.products.find(p=>p.id===line.id);if(!p)return true;if(!line.variantId)return line.reservedStock!==false&&!!p.variations;const v=p.variations?.items.find(v=>v.id===line.variantId);return !v||v.sku!==line.sku||Object.keys(v.options).length!==Object.keys(line.variantOptions??{}).length||Object.entries(v.options).some(([k,value])=>line.variantOptions?.[k]!==value);})))return {error:'activeOrderProduct'};
+  const pixels=a.config.adPixels,previous=current.config.adPixels;
+  if(pixels&&previous){const copyChanged=JSON.stringify([pixels.heading,pixels.description,pixels.cta,pixels.image??null,a.config.brand])!==JSON.stringify([previous.heading,previous.description,previous.cta,previous.image??null,current.config.brand]);for(const key of ['meta','tiktok','snap'] as const){if(previous[key].approved&&(copyChanged||pixels[key].id!==previous[key].id)){pixels[key].approved=false;pixels[key].enabled=false;}}}
   restoreReferencedMedia(d,images(a.config),actor);write(d,current.revision,a.config);recordAudit(d,actor,'save','config');return {ok:true};
  }
  const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=?').get(a.reference);if(!row)return {error:'notFound'};
