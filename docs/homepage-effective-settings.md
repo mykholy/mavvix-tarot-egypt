@@ -1,0 +1,2 @@
+# Effective homepage settings
+All existing homepage section image and CTA fields now render for built-in sections as well as custom blocks. Defaults remain when custom CTA is absent. Section visibility controls the homepage only; story/contact images intentionally also appear on their standalone pages. E2E saves a bilingual featured section and media/CTA through the owner UI, verifies guest output and visibility, and restores the synthetic DB. No production changes.
