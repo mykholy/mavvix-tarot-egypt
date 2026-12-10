@@ -12,4 +12,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
+      - run: node --check scripts/tarot-live-qa.mjs
       - run: node --test scripts/tarot-ad-pixels.test.mjs

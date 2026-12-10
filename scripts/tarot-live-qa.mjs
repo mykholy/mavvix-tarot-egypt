@@ -40,8 +40,9 @@ try{
  await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByText('Saved and updated successfully.',{exact:true}).waitFor();
  const pixelSaved=await successful(operator,{action:'read'});assert.equal(pixelSaved.config.adPixels.meta.id,'123456789');
  const invalid=structuredClone(pixelSaved.config);invalid.adPixels.meta.id='<script>';assert.equal((await api(operator,{action:'save',revision:pixelSaved.revision,config:invalid})).status(),422);
- const pixelPreview=await operator.request.get('/en/ad-landing?preview=1');assert.equal(pixelPreview.status(),200);assert.ok(!(await pixelPreview.text()).includes('123456789'));
+ const pixelPreview=await operator.request.get('/en/ad-landing?preview=1',{headers:{Cookie:await cookies(operator)}});assert.equal(pixelPreview.status(),200);assert.ok(!(await pixelPreview.text()).includes('123456789'));
  assert.ok(!(await (await visitor.request.get(p)).text()).includes('123456789'));
+ const signedLanding=await operator.request.get('/en/ad-landing',{headers:{Cookie:await cookies(operator)}});assert.equal(signedLanding.status(),200);assert.ok(!(await signedLanding.text()).includes('123456789'));
  // No real vendor requests: intercept every non-loopback request in this isolated context.
  const pixelCtx=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),pixelPage=await pixelCtx.newPage(),vendorRequests=[];
  await pixelCtx.route('**/*',async route=>{const url=new URL(route.request().url());if(url.origin===base)return route.continue();vendorRequests.push(url.href);return route.fulfill({status:200,contentType:'application/javascript',body:'/* QA mock only */'})});
@@ -79,7 +80,7 @@ try{
  pass('Ad pixels: mock SDKs only, explicit per-platform consent, clean URL, reload revocation, bilingual mobile, no tracking on normal store');
 
 
- const disabledPixels=await successful(operator,{action:'read'});disabledPixels.config.adPixels.enabled=false;await successful(operator,{action:'save',revision:disabledPixels.revision,config:disabledPixels.config});assert.equal((await visitor.request.get('/en/ad-landing')).status(),404);
+ const disabledPixels=await successful(operator,{action:'read'});disabledPixels.config.adPixels.enabled=false;disabledPixels.config.adPixels.heading.en='QA updated headline';const disabledSaved=await successful(operator,{action:'save',revision:disabledPixels.revision,config:disabledPixels.config});assert.ok(['meta','tiktok','snap'].every(key=>!disabledSaved.config.adPixels[key].approved&&!disabledSaved.config.adPixels[key].enabled));assert.equal((await visitor.request.get('/en/ad-landing')).status(),404);
  await admin.setViewportSize({width:1280,height:720});await admin.goto(a);
  let s=await successful(operator,{action:'read'});assert.equal(s.config.products.length,48);assert.ok(s.config.products.every(p=>p.visible&&p.price>0&&p.stock===0&&p.image&&p.requestOnly&&p.illustrativeImage));assert.equal(s.config.services.filter(s=>s.visible&&s.price>0).length,5);assert.equal(s.config.week[5].length,0);assert.equal(s.config.week[6].length,2);assert.equal(s.config.articles.length,8);assert.equal(s.config.faq.length,12);assert.equal(s.config.blocks.length,14);assert.equal(s.records.length,0);assert.equal((await visitor.request.get(p+'/products/te-001')).status(),200);
  await page.goto(p+'/products/te-001');await page.getByRole('button',{name:'Request item',exact:true}).waitFor();await page.getByText('Illustrative image; the team confirms the actual item before fulfilment.').waitFor();await page.locator('main img').first().evaluate(i=>i.decode());
