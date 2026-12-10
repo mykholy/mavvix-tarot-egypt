@@ -6,15 +6,17 @@ import {aiGatewayConfig} from '@/lib/tarot-egypt/ai-concierge-server';
 import {LiveStorefront} from '@/components/tarot-egypt/LiveStorefront';
 import {AdminLogin,LiveAdmin} from '@/components/tarot-egypt/LiveAdmin';
 import {StaffWorkspace} from '@/components/tarot-egypt/StaffWorkspace';
-import type {Metadata} from 'next';
+import type {Metadata,Viewport} from 'next';
 import {pageSEO,productStructuredData} from '@/lib/tarot-egypt/catalog-seo';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 type Props={params:Promise<{locale:string;path?:string[]}>};
+export async function generateViewport({params}:Props):Promise<Viewport>{const {locale}=await params;return {themeColor:liveEnabled()&&(locale==='ar'||locale==='en')?getPublic().primary:'#160F24',width:'device-width',initialScale:1,maximumScale:5};}
 export async function generateMetadata({params}:Props):Promise<Metadata>{
  const {locale,path=[]}=await params;if(!liveEnabled()||(locale!=='ar'&&locale!=='en'))return {robots:{index:false,follow:false}};
- if(path[0]==='admin'||path[0]==='track'||path[0]==='account')return {title:'Tarot Egypt',robots:{index:false,follow:false}};
- const c=getPublic(),version=c.logo??'default';return {...pageSEO(c,locale,path),manifest:'/'+locale+'/tarot-egypt-manifest',icons:{icon:[{url:'/brand-icon/48?v='+version,type:'image/png',sizes:'48x48'}],apple:[{url:'/brand-icon/180?v='+version,type:'image/png',sizes:'180x180'}]},appleWebApp:{capable:true,title:c.brand[locale],statusBarStyle:'default'}};
+ const c=getPublic();
+ if(path[0]==='admin'||path[0]==='track'||path[0]==='account')return {title:c.brand[locale],robots:{index:false,follow:false}};
+ const version=c.logo??'default';return {...pageSEO(c,locale,path),manifest:'/'+locale+'/tarot-egypt-manifest',icons:{icon:[{url:'/brand-icon/48?v='+version,type:'image/png',sizes:'48x48'}],apple:[{url:'/brand-icon/180?v='+version,type:'image/png',sizes:'180x180'}]},appleWebApp:{capable:true,title:c.brand[locale],statusBarStyle:'default'}};
 }
 export default async function Page({params}:Props){
  const {locale,path=[]}=await params;if(!liveEnabled()||(locale!=='ar'&&locale!=='en'))notFound();
