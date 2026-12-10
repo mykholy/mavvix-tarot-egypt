@@ -349,6 +349,8 @@ try{
  const brandFields=login.getByRole('group',{name:'Brand name',exact:true});await brandFields.getByRole('textbox',{name:'العربية',exact:true}).fill('هوية اختبار المتجر');await brandFields.getByRole('textbox',{name:'English',exact:true}).fill('QA Boutique Identity');
  for(const [key,color] of [['primary','#f0e8d9'],['accent','#3b255f'],['surface','#fbf6ed']])await login.locator('input[type=color]').and(login.getByLabel(key,{exact:true})).fill(color);
  await login.getByRole('button',{name:'Save changes',exact:true}).click();await login.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
+ assert.equal(await login.getByTestId('admin-brand').textContent(),'QA Boutique Identity');
+ const guestLogin=await outsider.newPage();await guestLogin.goto(a);assert.equal(await guestLogin.getByTestId('login-brand').textContent(),'QA Boutique Identity');await guestLogin.close();
  for(const lng of ['ar','en'])for(const width of [390,1440]){
   await page.setViewportSize({width,height:900});await page.goto('/'+lng+'/tarot-egypt');await page.getByTestId('store-brand').waitFor();assert.equal(await page.getByTestId('store-brand').textContent(),lng==='ar'?'هوية اختبار المتجر':'QA Boutique Identity');
   const store=page.locator('div[style*="--te-primary"]').first(),header=store.locator('header').first(),foot=page.getByTestId('store-footer'),heroCTA=page.locator('section#home a').first();
