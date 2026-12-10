@@ -11,3 +11,14 @@ export type SitePresentation=z.infer<typeof sitePresentationSchema>;
 export function defaultNavigation():SitePresentation['navigation']{const labels=[copy('الرئيسية','Home'),copy('المتجر','Shop'),copy('الهدايا','Gifts'),copy('الجلسات','Sessions'),copy('المجلة','Journal'),copy('الأبراج والدليل','Zodiac & guide'),copy('عنّا','About'),copy('تتبع الطلب','Track'),copy('حسابي','My account')];return navigationKeys.map((key,i)=>({key,label:labels[i],visible:true}));}
 export function navigationLinks(value:SitePresentation|undefined,locale:'ar'|'en',includeHidden=false){return (value?.navigation??defaultNavigation()).filter(x=>includeHidden||x.visible).map(x=>[x.key==='home'?'':x.key,x.label[locale]]);}
 export function pageHeading(value:SitePresentation|undefined,key:PageKey,locale:'ar'|'en',fallback:string){return value?.headings[key]?.[locale]??fallback;}
+
+const giftCardKeys=['occasion','soft','heritage'] as const;
+const giftCardSchema=z.object({id:z.enum(giftCardKeys),title:titleCopy,cta:navCopy,image:z.string().regex(/^[a-f0-9]{64}$/).nullable(),category:z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/).nullable(),visible:z.boolean()}).strict();
+export const giftCardsSchema=z.array(giftCardSchema).max(3).refine(items=>new Set(items.map(x=>x.id)).size===items.length);
+export type GiftCard=z.infer<typeof giftCardSchema>;
+export const giftCardArt={occasion:'editorial-gifts',soft:'feature-rose-collection',heritage:'category-jewelry'} as const;
+export function defaultGiftCards():GiftCard[]{return [
+ {id:'occasion',title:copy('هدية للمناسبات','Occasion gifts'),cta:copy('اكتشفي المجموعة','Explore collection'),image:null,category:'gifts',visible:true},
+ {id:'soft',title:copy('ألوان ناعمة وتفاصيل شخصية','Soft colors & personal details'),cta:copy('اكتشفي المجموعة','Explore collection'),image:null,category:'bracelets',visible:true},
+ {id:'heritage',title:copy('لمسة من التراث المصري','Egyptian-inspired details'),cta:copy('اكتشفي المجموعة','Explore collection'),image:null,category:'jewelry',visible:true}
+];}
