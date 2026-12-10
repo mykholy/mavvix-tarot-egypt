@@ -1,0 +1,16 @@
+name: Tarot advertising pixel unit gate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  pixel-unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - run: node --check scripts/tarot-live-qa.mjs
+      - run: node --test scripts/tarot-ad-pixels.test.mjs
