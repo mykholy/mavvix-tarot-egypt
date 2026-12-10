@@ -1,3 +1,4 @@
+import type {OrderFunnel} from './order-funnel-model';
 import type {PromotionPerformance} from './promotion-performance-model';
 import {bulkOrderActions} from './bulk-order-model';
 import {ownerOrderActions} from './owner-orders-model';
@@ -157,4 +158,4 @@ export function allowedSlots(config:LiveConfig,service:LiveService,date:string,r
 export const imagePath=(id:string)=>'/api/tarot-egypt/media/'+id;
 
 export type AnalyticsDays=7|30|90;
-export type LiveAnalytics={promotions:PromotionPerformance;attribution:AttributionReport;days:AnalyticsDays;from:string;to:string;asOf:string;orders:number;bookings:number;pending:number;confirmed:number;completed:number;cancelled:number;orderValue:number;bookingValue:number;completedValue:number;unknownShipping:number;daily:{date:string;orders:number;bookings:number;value:number}[];statuses:{kind:'order'|'booking';status:OrderStatus;count:number}[];topProducts:{id:string;name:{ar:string;en:string};quantity:number;value:number}[];inventory:{published:number;hidden:number;requestOnly:number;inStock:number;lowStock:number;outOfStock:number};recent:{reference:string;kind:'order'|'booking';status:OrderStatus;createdAt:string}[]};
+export type LiveAnalytics={funnel:OrderFunnel;promotions:PromotionPerformance;attribution:AttributionReport;days:AnalyticsDays;from:string;to:string;asOf:string;orders:number;bookings:number;pending:number;confirmed:number;completed:number;cancelled:number;orderValue:number;bookingValue:number;completedValue:number;unknownShipping:number;daily:{date:string;orders:number;bookings:number;value:number}[];statuses:{kind:'order'|'booking';status:OrderStatus;count:number}[];topProducts:{id:string;name:{ar:string;en:string};quantity:number;value:number}[];inventory:{published:number;hidden:number;requestOnly:number;inStock:number;lowStock:number;outOfStock:number};recent:{reference:string;kind:'order'|'booking';status:OrderStatus;createdAt:string}[]};
