@@ -14,7 +14,7 @@ const checks=[];let browser,server,log='',gatewayMode='ok',gatewayCalls=[];
  const gateway=createServer(async(req,res)=>{try{let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);gatewayCalls.push({body,authorization:req.headers.authorization});const input=JSON.parse(body.messages[1].content);const ids=gatewayMode==='invalid'?['not-an-eligible-id']:input.candidates.slice(-3).reverse().map(x=>x.id);res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({ids})}}]}))}catch{res.writeHead(400);res.end()}});
  await new Promise(resolve=>gateway.listen(0,'127.0.0.1',resolve));const gatewayURL='http://127.0.0.1:'+gateway.address().port+'/rank';
 function pass(s){checks.push(s);console.log('PASS '+s)}
-function start(){const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','31470','-H','127.0.0.1'],{env:{...process.env,MAVVIX_TAROT_LIVE:'enabled',MAVVIX_TAROT_DB_PATH:db,MAVVIX_TAROT_ADMIN_EMAIL:email,MAVVIX_TAROT_ADMIN_PASSWORD:password,TAROT_PUBLIC_ORIGIN:base,TAROT_AI_ENABLED:'1',TAROT_AI_GATEWAY_URL:gatewayURL,TAROT_AI_GATEWAY_TOKEN:'qa-not-a-real-secret',TAROT_AI_MODEL:'qa-ranking',TAROT_AI_ALLOW_LOOPBACK:'1'},stdio:['ignore','pipe','pipe']});for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{log=(log+b).slice(-8000)});return child}
+function start(){const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','31470','-H','127.0.0.1'],{env:{...process.env,MAVVIX_TAROT_LIVE:'enabled',MAVVIX_TAROT_DB_PATH:db,MAVVIX_TAROT_ADMIN_EMAIL:email,MAVVIX_TAROT_ADMIN_PASSWORD:password,TAROT_PUBLIC_ORIGIN:base,TAROT_AI_ENABLED:'1',TAROT_AI_GATEWAY_URL:gatewayURL,TAROT_AI_GATEWAY_TOKEN:'qa-not-a-real-secret',TAROT_AI_MODEL:'qa-ranking',TAROT_AI_ALLOW_LOOPBACK:'1',TAROT_AD_LANDING_ENABLED:'1',TAROT_META_PIXEL_APPROVED:'1',TAROT_META_PIXEL_ID:'123456789',TAROT_TIKTOK_PIXEL_APPROVED:'1',TAROT_TIKTOK_PIXEL_ID:'ABCDEF1234567890',TAROT_SNAP_PIXEL_APPROVED:'1',TAROT_SNAP_PIXEL_ID:'12345678-1234-1234-1234-123456789abc'},stdio:['ignore','pipe','pipe']});for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{log=(log+b).slice(-8000)});return child}
 async function ready(){for(let i=0;i<90;i++){try{if((await fetch(base+'/en/tarot-egypt')).ok)return}catch{}await sleep(500)}throw Error('Server unavailable: '+log)}
 const cookies=async ctx=>(await ctx.cookies()).map(c=>c.name+'='+c.value).join('; ');
 const api=async(ctx,data)=>ctx.request.post('/api/tarot-egypt',{headers:{Origin:base,Cookie:await cookies(ctx)},data});
@@ -25,6 +25,42 @@ const address={country:'Egypt',governorate:'Cairo',city:'Nasr City',street:'QA S
 try{
  server=start();await ready();browser=await chromium.launch();const visitor=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),operator=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),outsider=await browser.newContext({baseURL:base});
  const page=await visitor.newPage(),admin=await operator.newPage();
+ // No real vendor requests: intercept every non-loopback request in this isolated context.
+ const pixelCtx=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),pixelPage=await pixelCtx.newPage(),vendorRequests=[];
+ await pixelCtx.route('**/*',async route=>{const url=new URL(route.request().url());if(url.origin===base)return route.continue();vendorRequests.push(url.href);return route.fulfill({status:200,contentType:'application/javascript',body:'/* QA mock only */'})});
+ for(const lng of ['ar','en']){
+  await pixelPage.setViewportSize({width:390,height:900});
+  await pixelPage.goto('/'+lng+'/ad-landing?utm_source=qa&private=synthetic-marker#synthetic-fragment');
+  assert.equal(await pixelPage.locator('html').getAttribute('dir'),lng==='ar'?'rtl':'ltr');
+  assert.equal(await pixelPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  assert.equal(vendorRequests.length,0);
+  await pixelPage.getByRole('checkbox',{name:'Meta',exact:true}).check();
+  await pixelPage.getByRole('checkbox',{name:'TikTok',exact:true}).check();
+  await pixelPage.getByRole('checkbox',{name:'Snapchat',exact:true}).check();
+  assert.equal(vendorRequests.length,0,'selection alone must not start any SDK');
+  await pixelPage.screenshot({path:join(output,'ad-pixel-consent-'+lng+'-390.png'),animations:'disabled'});
+  await pixelPage.getByRole('button',{name:lng==='ar'?'السماح للمحدد':'Allow selected',exact:true}).click();
+  await pixelPage.waitForFunction(()=>!!window.fbq&&!!window.ttq&&!!window.snaptr);
+  await pixelPage.waitForFunction(()=>document.querySelectorAll('script[src]').length===3);
+  assert.equal(new URL(pixelPage.url()).search,'');assert.equal(new URL(pixelPage.url()).hash,'');
+  assert.deepEqual(await pixelPage.evaluate(()=>[window.fbq.queue.map(x=>x[0]),[...window.ttq].map(x=>x[0]),window.snaptr.queue.map(x=>x[0])]),[['set','init','track'],['disableCookie','page'],['init','track']]);
+  await pixelPage.waitForLoadState('networkidle');
+  assert.equal(vendorRequests.length,3);
+  assert.ok(vendorRequests.every(url=>!url.includes('synthetic-marker')&&!url.includes('synthetic-fragment')));
+  vendorRequests.length=0;
+  await pixelPage.getByRole('button',{name:lng==='ar'?'إيقاف القياس وإعادة التحميل':'Stop measurement and reload',exact:true}).click();
+  await pixelPage.getByRole('button',{name:lng==='ar'?'السماح للمحدد':'Allow selected',exact:true}).waitFor();
+  assert.equal(await pixelPage.evaluate(()=>!!window.fbq||!!window.ttq||!!window.snaptr),false);
+  assert.equal(vendorRequests.length,0);
+  await pixelPage.getByRole('link',{name:lng==='ar'?'المتابعة دون قياس':'Continue without measurement',exact:true}).click();
+  await pixelPage.waitForURL('**/tarot-egypt/shop');
+  assert.equal(await pixelPage.evaluate(()=>!!window.fbq||!!window.ttq||!!window.snaptr),false);
+  // Store may use unrelated external media; clear mock log before next landing.
+  vendorRequests.length=0;
+ }
+ await pixelCtx.close();
+ pass('Ad pixels: mock SDKs only, explicit per-platform consent, clean URL, reload revocation, bilingual mobile, no tracking on normal store');
+
  const errors=[];page.on('pageerror',e=>errors.push(e.message));admin.on('pageerror',e=>errors.push(e.message));
  assert.equal((await visitor.request.get('/',{maxRedirects:0})).status(),307);assert.equal((await visitor.request.get(p)).status(),200);assert.equal((await visitor.request.get('/en/preview/dental')).status(),404);assert.equal((await visitor.request.get('/sitemap.xml')).status(),200);assert.equal((await visitor.request.get('/feeds/google/en.xml')).status(),404);assert.equal((await visitor.request.get('/en/preview/tarot-egypt',{maxRedirects:0})).status(),307);
  assert.equal((await api(visitor,{action:'read'})).status(),401);assert.equal((await api(visitor,{action:'analytics',days:30})).status(),401);
