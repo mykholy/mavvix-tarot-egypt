@@ -5,3 +5,5 @@ Only PageView is implemented on the isolated landing after visitor consent. Do n
 Campaign image can be selected from the existing media library, with referenced-media validation. Changing previously approved copy, image, brand or ID resets the affected approvals on the server; save changes first, review, then approve again. Admin configuration is not part of the public storefront payload. The fallback hero remains a local asset.
 
 Vendor SDKs are additionally suppressed when any admin/customer session cookie is present. Preview remains owner-only; a path is not a distinct browser origin, so review origin isolation and browser storage exposure before production activation. Test on a verified data source only.
+
+The public media allowlist now includes a campaign-only image strictly while its landing is published. IDs are normalized in the editor. E2E covers saved bilingual copy and CTA, custom image decode by a guest, per-provider switch and unpublish, with no real vendor requests.

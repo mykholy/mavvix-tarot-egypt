@@ -34,11 +34,16 @@ try{
  assert.equal((await visitor.request.get('/en/ad-landing')).status(),404);assert.equal((await visitor.request.get('/en/ad-landing?preview=1')).status(),404);
  await admin.setViewportSize({width:390,height:900});await admin.getByRole('button',{name:'Open menu'}).click();await admin.getByRole('dialog').getByRole('button',{name:'Advertising pixels',exact:true}).click();
  await admin.getByRole('heading',{name:'Advertising integrations'}).waitFor();assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+ const pixelHeroUpload=await operator.request.post('/api/tarot-egypt/media/upload',{headers:{Origin:base,Cookie:await cookies(operator),'Content-Type':'image/webp'},data:readFileSync('public/assets/tarot-egypt/generated/hero-05.webp')});assert.equal(pixelHeroUpload.status(),200,await pixelHeroUpload.text());const {id:pixelHero}=await pixelHeroUpload.json();
+ const pixelImageUrl='/api/tarot-egypt/media/'+pixelHero;
+ assert.equal((await visitor.request.get(pixelImageUrl)).status(),404);
+ await admin.getByRole('button',{name:'Choose campaign image'}).click();const pixelPicker=admin.getByRole('dialog',{name:'Media library'});await pixelPicker.getByLabel('Search media').fill(pixelHero);await pixelPicker.getByRole('button',{name:'Search',exact:true}).click();await pixelPicker.getByRole('button',{name:'Select image '+pixelHero,exact:true}).click();
+ for(const [group,ar,en] of [['Headline','عنوان حملة اختبار','QA Campaign Headline'],['Description','وصف حملة اختبار','QA Campaign Description'],['CTA label','تصفح المجموعة','Explore QA Collection']]){const fields=admin.getByRole('group',{name:group,exact:true});await fields.getByRole('textbox',{name:'العربية',exact:true}).fill(ar);await fields.getByRole('textbox',{name:'English',exact:true}).fill(en);}
  await admin.getByLabel('Publish advertising landing').check();
- for(const [key,id] of [['meta','123456789'],['tiktok','ABCDEF1234567890'],['snap','12345678-1234-1234-1234-123456789abc']]){const card=admin.getByTestId('pixel-'+key);await card.getByRole('textbox').fill(id);await card.getByRole('checkbox').first().check();await card.getByRole('checkbox',{name:'Enable page measurement'}).check();}
+ for(const [key,id] of [['meta','123456789'],['tiktok','ABCDEF1234567890'],['snap','12345678-1234-1234-1234-123456789abc']]){const card=admin.getByTestId('pixel-'+key);await card.getByRole('textbox').fill(' '+id+' ');assert.equal(await card.getByRole('textbox').inputValue(),id);await card.getByRole('checkbox').first().check();await card.getByRole('checkbox',{name:'Enable page measurement'}).check();}
  await admin.screenshot({path:join(output,'admin-ad-pixels-en-390.png'),fullPage:true});
  await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByText('Saved and updated successfully.',{exact:true}).waitFor();
- const pixelSaved=await successful(operator,{action:'read'});assert.equal(pixelSaved.config.adPixels.meta.id,'123456789');
+ const pixelSaved=await successful(operator,{action:'read'});assert.equal(pixelSaved.config.adPixels.meta.id,'123456789');assert.equal(pixelSaved.config.adPixels.image,pixelHero);assert.equal((await visitor.request.get(pixelImageUrl)).status(),200);
  const invalid=structuredClone(pixelSaved.config);invalid.adPixels.meta.id='<script>';assert.equal((await api(operator,{action:'save',revision:pixelSaved.revision,config:invalid})).status(),422);
  const pixelPreview=await operator.request.get('/en/ad-landing?preview=1',{headers:{Cookie:await cookies(operator)}});assert.equal(pixelPreview.status(),200);assert.ok(!(await pixelPreview.text()).includes('123456789'));
  assert.ok(!(await (await visitor.request.get(p)).text()).includes('123456789'));
@@ -50,6 +55,7 @@ try{
   await pixelPage.setViewportSize({width:390,height:900});
   await pixelPage.goto('/'+lng+'/ad-landing?utm_source=qa&private=synthetic-marker#synthetic-fragment');
   assert.equal(await pixelPage.locator('html').getAttribute('dir'),lng==='ar'?'rtl':'ltr');
+  await pixelPage.getByRole('heading',{level:1,name:lng==='ar'?'عنوان حملة اختبار':'QA Campaign Headline',exact:true}).waitFor();await pixelPage.getByText(lng==='ar'?'وصف حملة اختبار':'QA Campaign Description',{exact:true}).waitFor();assert.equal(await pixelPage.getByRole('link',{name:lng==='ar'?'تصفح المجموعة':'Explore QA Collection',exact:true}).getAttribute('href'),'/'+lng+'/tarot-egypt/shop');const hero= pixelPage.locator('header img');assert.equal(await hero.getAttribute('src'),pixelImageUrl);await hero.evaluate(el=>el.decode());
   assert.equal(await pixelPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   assert.equal(vendorRequests.length,0);
   await pixelPage.getByRole('checkbox',{name:'Meta',exact:true}).check();
@@ -80,7 +86,11 @@ try{
  pass('Ad pixels: mock SDKs only, explicit per-platform consent, clean URL, reload revocation, bilingual mobile, no tracking on normal store');
 
 
- const disabledPixels=await successful(operator,{action:'read'});disabledPixels.config.adPixels.enabled=false;disabledPixels.config.adPixels.heading.en='QA updated headline';const disabledSaved=await successful(operator,{action:'save',revision:disabledPixels.revision,config:disabledPixels.config});assert.ok(['meta','tiktok','snap'].every(key=>!disabledSaved.config.adPixels[key].approved&&!disabledSaved.config.adPixels[key].enabled));assert.equal((await visitor.request.get('/en/ad-landing')).status(),404);
+ // Verify a single provider switch takes effect without restarting the server.
+ await admin.getByTestId('pixel-tiktok').getByRole('checkbox',{name:'Enable page measurement'}).uncheck();await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
+ const switchedHtml=await (await visitor.request.get('/en/ad-landing')).text();assert.ok(!switchedHtml.includes('ABCDEF1234567890'));assert.ok(switchedHtml.includes('123456789'));
+ const disabledPixels=await successful(operator,{action:'read'});disabledPixels.config.adPixels.enabled=false;disabledPixels.config.adPixels.heading.en='QA updated headline';const disabledSaved=await successful(operator,{action:'save',revision:disabledPixels.revision,config:disabledPixels.config});assert.ok(['meta','tiktok','snap'].every(key=>!disabledSaved.config.adPixels[key].approved&&!disabledSaved.config.adPixels[key].enabled));assert.equal((await visitor.request.get('/en/ad-landing')).status(),404);assert.equal((await visitor.request.get(pixelImageUrl)).status(),404);
+ pass('Admin to live advertising: translated copy, CTA, custom media visibility and decoding, provider toggle, unpublish and private media revocation');
  await admin.setViewportSize({width:1280,height:720});await admin.goto(a);
  let s=await successful(operator,{action:'read'});assert.equal(s.config.products.length,48);assert.ok(s.config.products.every(p=>p.visible&&p.price>0&&p.stock===0&&p.image&&p.requestOnly&&p.illustrativeImage));assert.equal(s.config.services.filter(s=>s.visible&&s.price>0).length,5);assert.equal(s.config.week[5].length,0);assert.equal(s.config.week[6].length,2);assert.equal(s.config.articles.length,8);assert.equal(s.config.faq.length,12);assert.equal(s.config.blocks.length,14);assert.equal(s.records.length,0);assert.equal((await visitor.request.get(p+'/products/te-001')).status(),200);
  await page.goto(p+'/products/te-001');await page.getByRole('button',{name:'Request item',exact:true}).waitFor();await page.getByText('Illustrative image; the team confirms the actual item before fulfilment.').waitFor();await page.locator('main img').first().evaluate(i=>i.decode());
