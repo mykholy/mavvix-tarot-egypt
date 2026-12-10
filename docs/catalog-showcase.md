@@ -1,0 +1,2 @@
+# Catalog showcase sections
+Add a custom homepage section in Sections, enter bilingual titles, optionally select a category and a product limit (1–12), and publish. Only published products from an active category are shown; hidden or deleted categories suppress the showcase. The CTA links to its category. Existing editorial and built-in sections stay unchanged. Courses can be displayed as catalog listings, not an LMS; configure actual courses/products and seasonal collections only after client content approval. No production data seeded.
