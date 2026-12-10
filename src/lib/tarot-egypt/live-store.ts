@@ -1,3 +1,4 @@
+import {orderFunnel} from './order-funnel-store';
 import {promotionPerformance} from './promotion-performance-store';
 import {customerDirectory} from './customer-directory-store';
 import {listOwnerOrders,readOwnerOrder,exportOwnerOrders} from './owner-orders-store';
@@ -243,7 +244,7 @@ export function getAnalytics(days:AnalyticsDays):LiveAnalytics{
  const recent=d.prepare(`SELECT reference,kind,status,created_at FROM tarot_requests WHERE ${range} ORDER BY created_at DESC,reference LIMIT 8`).all(from,to).map(x=>({reference:String(x.reference),kind:x.kind as 'order'|'booking',status:x.status as OrderStatus,createdAt:String(x.created_at)}));
  const products=read(d).config.products,active=products.filter(p=>p.visible),stocked=active.filter(p=>!p.requestOnly);
  const inventory={published:active.length,hidden:products.length-active.length,requestOnly:active.filter(p=>p.requestOnly).length,inStock:stocked.filter(p=>productStock(p)>0).length,lowStock:stocked.filter(p=>productStock(p)>0&&productStock(p)<=5).length,outOfStock:stocked.filter(p=>productStock(p)===0).length};
- const result={promotions:promotionPerformance(d,from,to),attribution:attributionReport(d,from,to),days,from:dates[0],to:today,asOf:now.toISOString(),orders:Number(stats.orders),bookings:Number(stats.bookings),pending:Number(stats.pending),confirmed:Number(stats.confirmed),completed:Number(stats.completed),cancelled:Number(stats.cancelled),orderValue:Number(stats.orderValue),bookingValue:Number(stats.bookingValue),completedValue:Number(stats.completedValue),unknownShipping:Number(stats.unknownShipping),daily,statuses,topProducts,inventory,recent};
+ const result={funnel:orderFunnel(d,from,to),promotions:promotionPerformance(d,from,to),attribution:attributionReport(d,from,to),days,from:dates[0],to:today,asOf:now.toISOString(),orders:Number(stats.orders),bookings:Number(stats.bookings),pending:Number(stats.pending),confirmed:Number(stats.confirmed),completed:Number(stats.completed),cancelled:Number(stats.cancelled),orderValue:Number(stats.orderValue),bookingValue:Number(stats.bookingValue),completedValue:Number(stats.completedValue),unknownShipping:Number(stats.unknownShipping),daily,statuses,topProducts,inventory,recent};
  d.exec('COMMIT');return result;
  }catch(e){d.exec('ROLLBACK');throw e;}
 }
