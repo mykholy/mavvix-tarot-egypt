@@ -15,5 +15,5 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{locale:s
  if(!preview&&!value.enabled)return notFound();
  const config=preview?{}:approvedPixels(value,process.env.TAROT_AD_PIXEL_KILL_SWITCH==='1');
  const nonce=randomBytes(24).toString('base64');
- return new Response(renderAdLanding(locale,config,nonce,{brand:brand[locale],heading:value.heading[locale],description:value.description[locale],cta:value.cta[locale],preview}),{headers:landingHeaders(nonce,Object.keys(config).length>0)});
+ return new Response(renderAdLanding(locale,config,nonce,{brand:brand[locale],heading:value.heading[locale],description:value.description[locale],cta:value.cta[locale],image:value.image,preview}),{headers:landingHeaders(nonce,Object.keys(config).length>0)});
 }
