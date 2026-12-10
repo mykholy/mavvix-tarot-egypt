@@ -10,6 +10,11 @@ export function approvedPixels(settings,kill=false) {
  if(kill||settings?.enabled!==true)return {};
  return Object.fromEntries(providers.flatMap(p=>{const v=settings[p.key];return v?.enabled===true&&v.approved===true&&typeof v.id==='string'&&p.pattern.test(v.id)?[[p.key,v.id]]:[]}));
 }
+/** Server-side runtime approval is independent of owner-managed campaign settings. */
+export function runtimePixels(settings,{runtimeApproved=false,kill=false,signedIn=false,preview=false}={}){
+ if(!runtimeApproved||signedIn||preview)return {};
+ return approvedPixels(settings,kill);
+}
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // These loaders execute only in the dedicated campaign document after explicit
 // consent. No user data or event parameters are supplied to vendor SDKs.

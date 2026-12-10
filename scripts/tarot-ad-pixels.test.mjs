@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {approvedPixels,renderAdLanding,landingHeaders,startPixel} from '../src/lib/tarot-egypt/ad-pixel-landing.mjs';
+import {approvedPixels,runtimePixels,renderAdLanding,landingHeaders,startPixel} from '../src/lib/tarot-egypt/ad-pixel-landing.mjs';
 
 const settings={enabled:true,meta:{id:'123456789',enabled:true,approved:true},tiktok:{id:'ABCDEF1234567890',enabled:true,approved:true},snap:{id:'12345678-1234-1234-1234-123456789abc',enabled:true,approved:true}};
 test('fail closed unless both approval and valid identifier exist',()=>{
@@ -32,3 +32,5 @@ test('provider adapters use only explicit page events, no PII payload and do not
 });
 
 test('preview excludes SDK and IDs; custom text is escaped',()=>{const html=renderAdLanding('en',approvedPixels(settings),'testnonce',{brand:'<script>alert(1)</script>',heading:'<img src=x>',preview:true});assert.ok(!html.includes('<script'));assert.ok(!html.includes(settings.meta.id));assert.ok(html.includes('&lt;img src=x&gt;'));assert.ok(html.includes('Owner preview'));});
+
+test('runtime gate fails closed independently of saved owner approval',()=>{assert.deepEqual(runtimePixels(settings),{});assert.deepEqual(runtimePixels(settings,{runtimeApproved:false}),{});for(const option of ['kill','signedIn','preview'])assert.deepEqual(runtimePixels(settings,{runtimeApproved:true,[option]:true}),{});assert.deepEqual(runtimePixels(settings,{runtimeApproved:true}),approvedPixels(settings));const html=renderAdLanding('en',runtimePixels(settings),'nonce');assert.ok(!html.includes('<script'));assert.ok(!html.includes(settings.meta.id));});
