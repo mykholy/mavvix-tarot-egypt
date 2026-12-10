@@ -1,5 +1,6 @@
 import type {Metadata} from 'next';
 import type {LiveConfig,LiveProduct} from './live-model';
+import {pageKeys,type PageKey} from './site-presentation';
 type Locale='ar'|'en';
 type Platform='google'|'meta';
 const localized=(ar:string,en:string)=>({ar,en});
@@ -21,7 +22,8 @@ export function pageSEO(c:LiveConfig,locale:Locale,path:string[]):Metadata{
  const campaign=path[0]==='campaigns'&&path.length===2?c.campaigns?.find(x=>x.id===path[1]&&x.published):undefined;
  const collection=path[0]==='collections'&&path.length===2?c.categories.find(x=>x.id===path[1]):undefined;
  if(path.length>2||(path.length===2&&!p&&!a&&!collection&&!campaign)||(path.length===1&&!labels[path[0]]))return {title:c.brand[locale],robots:{index:false,follow:false}};
- const title=(campaign?.seoTitle[locale]??p?.name[locale]??a?.title[locale]??collection?.name[locale]??labels[path[0]]?.[locale]??c.brand[locale])+(path.length?' | '+c.brand[locale]:'');
+ const customTitle=path.length===1&&pageKeys.includes(path[0] as PageKey)?c.sitePresentation?.headings[path[0] as PageKey]?.[locale]:undefined;
+ const title=(campaign?.seoTitle[locale]??p?.name[locale]??a?.title[locale]??collection?.name[locale]??customTitle??labels[path[0]]?.[locale]??c.brand[locale])+(path.length?' | '+c.brand[locale]:'');
  const description=(campaign?.seoDescription[locale]??p?.description[locale]??a?.excerpt[locale]??c.intro[locale]).slice(0,160);
  const origin=publicOrigin(),image=campaign?.hero??p?.image??a?.image??collection?.image??c.logo;
  const common:Metadata={title,description,robots:{index:campaign?campaign.indexable:true,follow:true}};
