@@ -5,7 +5,7 @@ import {defaultNavigation,pageKeys,type SitePresentation,type PageKey} from '@/l
 import {field,tx} from './LiveShared';
 const required=new Set(['home','shop','sessions','track','account']);
 export function SitePresentationEditor({locale,value,onChange}:{locale:Lang;value?:SitePresentation;onChange:(value:SitePresentation)=>void}){
- const t=(a:string,b:string)=>tx(locale,a,b),settings=value??{navigation:defaultNavigation(),headings:{}};
+ const t=(a:string,b:string)=>tx(locale,a,b),settings:SitePresentation=value??{navigation:defaultNavigation(),headings:{}};
  const update=(index:number,patch:Partial<SitePresentation['navigation'][number]>)=>onChange({...settings,navigation:settings.navigation.map((x,i)=>i===index?{...x,...patch}:x)});
  const move=(index:number,step:number)=>{const target=index+step;if(target<0||target>=settings.navigation.length)return;const rows=[...settings.navigation];[rows[index],rows[target]]=[rows[target],rows[index]];onChange({...settings,navigation:rows})};
  const heading=(key:PageKey,value:SitePresentation['headings'][PageKey])=>{const headings={...settings.headings};if(value)headings[key]=value;else delete headings[key];onChange({...settings,headings})};
