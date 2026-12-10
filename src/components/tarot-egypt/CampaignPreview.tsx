@@ -4,6 +4,7 @@ import {Eye,X,Heart,ShoppingBag} from 'lucide-react';
 import type {Campaign} from '@/lib/tarot-egypt/campaign-model';
 import type {Lang} from '@/lib/tarot-egypt/content';
 import type {LiveConfig,LiveProduct} from '@/lib/tarot-egypt/live-model';
+import {storeTheme} from '@/lib/tarot-egypt/store-theme';
 import {CampaignPage} from './CampaignPage';
 import {Picture,btn,cash,tx} from './LiveShared';
 
@@ -16,6 +17,6 @@ export function CampaignPreview({campaign,config,locale}:{campaign:Campaign;conf
  return <><button ref={trigger} type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#160F24] text-white px-4 py-2 text-sm font-semibold" onClick={()=>{setLanguage(locale);setOpen(true);dialog.current?.showModal()}}><Eye size={17}/>{t('معاينة المسودة','Preview draft')}</button>
  <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId} onClose={()=>{setOpen(false);trigger.current?.focus()}} className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto bg-[#F7F2E9] text-[#241D2C] p-0 backdrop:bg-black/60">
  {open&&<><header dir={locale==='ar'?'rtl':'ltr'} className="sticky top-0 z-30 border-b border-[#D8CCB9] bg-white px-4 py-3 sm:px-8 shadow-sm"><div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="text-[10px] tracking-widest text-[#806335] uppercase">Campaign Studio</p><h2 id={titleId} className="font-serif text-xl">{t('معاينة الحملة','Campaign preview')}</h2><p id={descriptionId} className="text-xs text-[#655B6B] mt-1">{t('مسودة خاصة • لا حفظ أو نشر • الأزرار للعرض فقط','Private draft • No saving or publishing • Visual-only actions')}</p></div><div className="flex flex-wrap items-center gap-2"><div role="group" aria-label={t('لغة المعاينة','Preview language')} className="flex rounded-xl border border-[#D8CCB9] p-1 gap-1">{(['ar','en'] as const).map(l=><button type="button" key={l} lang={l} aria-pressed={language===l} onClick={()=>setLanguage(l)} className={'min-h-10 rounded-lg px-3 text-sm '+(language===l?'bg-[#160F24] text-white':'text-[#241D2C]')}>{l==='ar'?'العربية':'English'}</button>)}</div><button type="button" onClick={close} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#D8CCB9] px-3 text-sm"><X size={18}/>{t('إغلاق','Close')}</button></div></div></header>
- <div data-testid="campaign-preview-body" lang={language} dir={language==='ar'?'rtl':'ltr'} style={{'--te-primary':config.primary,'--te-accent':config.accent,'--te-surface':config.surface,background:config.surface} as CSSProperties}><CampaignPage campaign={campaign} config={config} locale={language} base={'/'+language+'/tarot-egypt'} renderProduct={product} preview/></div></>}
+ <div data-testid="campaign-preview-body" lang={language} dir={language==='ar'?'rtl':'ltr'} style={{...storeTheme(config),background:config.surface} as CSSProperties}><CampaignPage campaign={campaign} config={config} locale={language} base={'/'+language+'/tarot-egypt'} renderProduct={product} preview/></div></>}
  </dialog></>;
 }
