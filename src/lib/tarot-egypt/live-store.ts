@@ -97,6 +97,7 @@ function read(d=db()){const row=d.prepare('SELECT revision,document FROM tarot_c
 function write(d:DatabaseSync,revision:number,config:LiveConfig){d.prepare('UPDATE tarot_config SET revision=?,document=? WHERE id=1').run(revision+1,JSON.stringify(config));}
 function rowRecord(row:Record<string,unknown>):LiveRecord{return {reference:String(row.reference),kind:row.kind as LiveRecord['kind'],status:row.status as OrderStatus,createdAt:String(row.created_at),updatedAt:String(row.updated_at),payload:JSON.parse(String(row.payload))};}
 export function getPublic(){return publicConfig(read().config);}
+export function getAdLandingSettings(){const {config}=read();return {settings:config.adPixels,brand:config.brand};}
 export function getAdmin(page=1,query='',kind?:'order'|'booking'){
  const d=db(),where='WHERE (? IS NULL OR kind=?) AND (? = \'\' OR instr(lower(reference),lower(?))>0 OR instr(lower(payload),lower(?))>0)';
  const args=[kind??null,kind??null,query,query,query] as const;
@@ -193,6 +194,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  const result=transaction(d=>{
  const current=read(d);
  if(a.action==='save'){
+  if(actor?.role!=='owner')return {error:'forbidden'};
   if(a.revision!==current.revision)return {error:'conflict'};
   if(images(a.config).some(id=>!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)))return {error:'missingImage'};
   // Existing active orders must remain restockable; archived products may be hidden.

@@ -5,14 +5,12 @@ export const providers = [
   {key:'snap',name:'Snapchat',idKey:'TAROT_SNAP_PIXEL_ID',approval:'TAROT_SNAP_PIXEL_APPROVED',pattern:/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i},
 ];
 
-export function approvedPixels(env) {
-  if (env.TAROT_AD_LANDING_ENABLED !== '1') return {};
-  return Object.fromEntries(providers.flatMap(p => {
-    const id = env[p.idKey]?.trim() ?? '';
-    return env[p.approval] === '1' && p.pattern.test(id) ? [[p.key,id]] : [];
-  }));
+/** @param {Record<string,any>|undefined} settings @param {boolean} [kill] */
+export function approvedPixels(settings,kill=false) {
+ if(kill||settings?.enabled!==true)return {};
+ return Object.fromEntries(providers.flatMap(p=>{const v=settings[p.key];return v?.enabled===true&&v.approved===true&&typeof v.id==='string'&&p.pattern.test(v.id)?[[p.key,v.id]]:[]}));
 }
-
+const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // These loaders execute only in the dedicated campaign document after explicit
 // consent. No user data or event parameters are supplied to vendor SDKs.
 export function startPixel(key,id,w,d) {
@@ -62,10 +60,12 @@ export function landingHeaders(nonce,active){
   };
 }
 
-export function renderAdLanding(locale,config,nonce){
+/** @param {string} locale @param {Record<string,string>} config @param {string} nonce @param {{brand?:string,heading?:string,description?:string,cta?:string,preview?:boolean}} [copy] */
+export function renderAdLanding(locale,config,nonce,copy={}){
   const ar=locale==='ar',t=(a,b)=>ar?a:b;
   const safe=Object.fromEntries(providers.filter(p=>p.pattern.test(config[p.key]??'')).map(p=>[p.key,config[p.key]]));
-  const enabled=providers.filter(p=>safe[p.key]);
+  const enabled=copy.preview?[]:providers.filter(p=>safe[p.key]);
+  const brand=escapeHtml(copy.brand??'Tarot Egypt'),heading=escapeHtml(copy.heading??t('اكتشفي اختيارات المتجر','Discover the boutique')),description=escapeHtml(copy.description??t('تصفحي المجموعة واختاري ما يناسب ذوقك.','Explore the collection and find something that suits your style.')),cta=escapeHtml(copy.cta??t('تصفح المتجر','Browse the shop'));
   const base='/'+(ar?'ar':'en')+'/tarot-egypt';
   const label=enabled.map(p=>'<label><input type="checkbox" value="'+p.key+'"> '+p.name+'</label>').join('');
   const script=enabled.length?'<script nonce="'+nonce+'">const config='+JSON.stringify(safe)+';const startPixel='+startPixel.toString()+';'+
@@ -75,9 +75,9 @@ export function renderAdLanding(locale,config,nonce){
     'history.replaceState(null,"",location.pathname);used=true;for(const k of selected)startPixel(k,config[k],window,document);panel.disabled=true;allow.disabled=true;stop.hidden=false;status.hidden=false;});'+
     'stop.addEventListener("click",()=>location.replace(location.pathname));window.addEventListener("pageshow",e=>{if(e.persisted&&used)location.reload()});'+
     '</script>':'';
-  return '<!doctype html><html lang="'+(ar?'ar':'en')+'" dir="'+(ar?'rtl':'ltr')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Tarot Egypt | '+t('المتجر','Boutique')+'</title><style nonce="'+nonce+'">'+
-    '*{box-sizing:border-box}body{margin:0;background:#f7f2e9;color:#160f24;font:16px/1.7 system-ui,sans-serif}main{max-width:780px;margin:auto;padding:clamp(18px,5vw,60px)}header{background:#160f24;color:#fff;padding:clamp(24px,6vw,60px);border-radius:28px;overflow:hidden;position:relative}header img{width:100%;height:clamp(160px,35vw,280px);object-fit:cover;border-radius:18px;margin:0 0 20px;display:block}small{color:#e4ca92;letter-spacing:.13em}h1{font-size:clamp(32px,6vw,58px);line-height:1.2;margin:16px 0}section{background:white;border:1px solid #d8ccb9;border-radius:20px;padding:20px;margin-top:16px}a,button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;border-radius:12px;font:inherit;font-weight:600;cursor:pointer}a{color:#160f24}header a{background:#e4ca92;text-decoration:none}button{background:#160f24;color:#fff;border:0}button:disabled{opacity:.5;cursor:default}fieldset{border:0;padding:0;margin:0 0 16px;display:flex;gap:12px;flex-wrap:wrap}label{padding:10px;border:1px solid #d8ccb9;border-radius:10px;display:flex;align-items:center;gap:8px}input{width:20px;height:20px;accent-color:#806335}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #806335;outline-offset:3px}[hidden]{display:none!important}.muted{font-size:14px;color:#655b6b}'+
-    '</style></head><body><main><header><img src="/assets/tarot-egypt/generated/hero-01.webp" alt="" width="1200" height="600"><small>TAROT EGYPT</small><h1>'+t('اكتشفي اختيارات المتجر','Discover the boutique')+'</h1><p>'+t('تصفحي المجموعة واختاري ما يناسب ذوقك.','Explore the collection and find something that suits your style.')+'</p><a href="'+base+'/shop">'+t('تصفح المتجر','Browse the shop')+'</a></header>'+
+  return '<!doctype html><html lang="'+(ar?'ar':'en')+'" dir="'+(ar?'rtl':'ltr')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>'+brand+' | '+t('المتجر','Boutique')+'</title><style nonce="'+nonce+'">'+
+    '*{box-sizing:border-box}body{margin:0;background:#f7f2e9;color:#160f24;font:16px/1.7 system-ui,sans-serif}main{max-width:780px;margin:auto;padding:clamp(18px,5vw,60px)}header{background:#160f24;color:#fff;padding:clamp(24px,6vw,60px);border-radius:28px;overflow:hidden;position:relative}header img{width:100%;height:clamp(160px,35vw,280px);object-fit:cover;border-radius:18px;margin:0 0 20px;display:block}small{color:#e4ca92;letter-spacing:.13em}h1,p,small{overflow-wrap:anywhere}h1{font-size:clamp(32px,6vw,58px);line-height:1.2;margin:16px 0}section{background:white;border:1px solid #d8ccb9;border-radius:20px;padding:20px;margin-top:16px}a,button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;border-radius:12px;font:inherit;font-weight:600;cursor:pointer}a{color:#160f24}header a{background:#e4ca92;text-decoration:none}button{background:#160f24;color:#fff;border:0}button:disabled{opacity:.5;cursor:default}fieldset{border:0;padding:0;margin:0 0 16px;display:flex;gap:12px;flex-wrap:wrap}label{padding:10px;border:1px solid #d8ccb9;border-radius:10px;display:flex;align-items:center;gap:8px}input{width:20px;height:20px;accent-color:#806335}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #806335;outline-offset:3px}[hidden]{display:none!important}.muted{font-size:14px;color:#655b6b}'+
+    '</style></head><body><main>'+(copy.preview?'<section role="status">'+t('معاينة الإدارة — التتبع متوقف','Owner preview — tracking disabled')+'</section>':'')+'<header><img src="/assets/tarot-egypt/generated/hero-01.webp" alt="" width="1200" height="600"><small>'+brand+'</small><h1>'+heading+'</h1><p>'+description+'</p><a href="'+base+'/shop">'+cta+'</a></header>'+
     (enabled.length?'<section aria-label="'+t('اختيارات الخصوصية','Privacy choices')+'"><h2>'+t('قياس الحملات اختياري','Optional campaign measurement')+'</h2><p>'+t('بموافقتك قد تجمع المنصة المختارة بيانات تقنية مثل عنوان IP والمتصفح وزيارة هذه الصفحة وملفات تعريف الارتباط لقياس الإعلانات. يمكنك متابعة التسوق دون الموافقة.','With your consent, the selected platforms may collect technical information such as IP address, browser, this page visit and cookies for advertising measurement. Shopping does not require consent.')+'</p><fieldset id="choices"><legend>'+t('اختاري المنصات','Choose platforms')+'</legend>'+label+'</fieldset><button id="allow" type="button">'+t('السماح للمحدد','Allow selected')+'</button> <a href="'+base+'/shop">'+t('المتابعة دون قياس','Continue without measurement')+'</a><p id="status" role="status" hidden>'+t('تم السماح بإرسال زيارة الصفحة؛ وصول الحدث للمنصة غير مؤكد.','Page measurement enabled; receipt by the platform is not verified.')+'</p><button type="button" id="stop" hidden>'+t('إيقاف القياس وإعادة التحميل','Stop measurement and reload')+'</button><p class="muted">'+t('الإيقاف يمنع تشغيل التتبع في الصفحة الجديدة، ولا يحذف بيانات أُرسلت بالفعل.','Stopping prevents tracking on the new page; it does not erase previously sent data.')+'</p></section>':'')+
     '<p><a href="'+base+'/privacy">'+t('سياسة الخصوصية','Privacy policy')+'</a></p></main>'+script+'</body></html>';
 }
