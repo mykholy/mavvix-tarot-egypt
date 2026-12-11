@@ -2,13 +2,14 @@ import {NextRequest,NextResponse} from 'next/server';
 import {customerAccountSchema} from '@/lib/tarot-egypt/customer-account-model';
 import {CUSTOMER_COOKIE} from '@/lib/tarot-egypt/customer-account-store';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
-import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews,manageMedia,manageRecovery,getCustomerActor,manageCustomerAccount} from '@/lib/tarot-egypt/live-store';
+import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews,manageMedia,manageRecovery,getCustomerActor,manageCustomerAccount,manageScopedCatalog} from '@/lib/tarot-egypt/live-store';
 import {publicActionSchema,adminActionSchema} from '@/lib/tarot-egypt/live-model';
 import {z} from 'zod';
 import {validationIssues} from '@/lib/tarot-egypt/field-validation';
 import {recoverySchema} from '@/lib/tarot-egypt/recovery-model';
 import {mediaActionSchema} from '@/lib/tarot-egypt/media-model';
 import {reviewActionSchema} from '@/lib/tarot-egypt/review-model';
+import {catalogActionSchema} from '@/lib/tarot-egypt/scoped-catalog-model';
 import {staffActionSchema,actorCanAction,actorCanReadOrders,actorCanCapability,reviewCapability} from '@/lib/tarot-egypt/staff-model';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -35,6 +36,8 @@ export async function POST(request:NextRequest){
  const recovery=recoverySchema.safeParse(raw);if(recovery.success){const a=recovery.data;let actor;if(a.action.startsWith('cartRecovery')){actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,a.action))return json({error:'forbidden'},403);}else if(!checkRateLimit('tarot-recovery:'+a.action+':'+key,a.action==='cartSave'?5:20).allowed||!checkRateLimit('tarot-recovery-global:'+a.action,300).allowed)return json({error:'rateLimit'},429);const result=manageRecovery(a,actor??undefined);return json(result,'error'in result?result.error==='notFound'?404:409:200);}
  const media=mediaActionSchema.safeParse(raw);if(media.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner')return json({error:'forbidden'},403);const result=manageMedia(media.data,actor);return json(result,'error'in result?409:200);}
  const review=reviewActionSchema.safeParse(raw);if(review.success){const a=review.data;let actor;if(a.action==='reviewsModerateList'||a.action==='reviewModerate'){actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,reviewCapability(a.action,a.status)))return json({error:'forbidden'},403);}else if(!checkRateLimit('tarot-reviews:'+a.action+':'+key,a.action==='reviewSubmit'?5:120).allowed)return json({error:'rateLimit'},429);const result=manageReviews(a,actor??undefined);return json(result,'error'in result?result.error==='notFound'?404:409:200);}
+ const catalog=catalogActionSchema.safeParse(raw);if(catalog.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,catalog.data.action))return json({error:'forbidden'},403);const result=manageScopedCatalog(catalog.data,actor);return json(result,'error'in result?result.error==='invalid'?422:result.error==='notFound'?404:409:200);}
+ if(typeof action==='string'&&action.startsWith('catalogProduct')||typeof action==='string'&&action.startsWith('catalogCategory')){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,action as string))return json({error:'forbidden'},403);if(!catalog.success)return json({error:'invalid',issues:validationIssues(catalog.error)},422);}
  const staff=staffActionSchema.safeParse(raw);if(staff.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&(staff.data.action!=='staffRead'||!actorCanReadOrders(actor)))return json({error:'forbidden'},403);const result=manageStaff(staff.data,actor);return json(result,'error'in result?409:200);}
  const admin=adminActionSchema.safeParse(raw);if(admin.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&!actorCanAction(actor,admin.data.action,'reference'in admin.data?admin.data.reference:undefined))return json({error:'forbidden'},403);const result=mutateAdmin(admin.data,actor);if('error'in result)return json(result,409);if(actor.role!=='owner'&&['status','paymentStatus'].includes(admin.data.action))return json({ok:true});return json(result);}
  const parsed=publicActionSchema.safeParse(raw);if(!parsed.success){const issues=action==='save'&&!admin.success?admin.error:parsed.error;return json({error:'invalid',issues:validationIssues(issues)},422);}

@@ -30,7 +30,9 @@ import {initialConfig,configSchema,publicConfig,allowedSlots,minutes,cairoNow,va
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
-import type {AdminActor,StaffAction} from './staff-model';
+import {actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
+import type {CatalogAction} from './scoped-catalog-model';
+import {validationIssues} from './field-validation';
 export const ADMIN_COOKIE='tarot_egypt_admin';
 export const liveEnabled=()=>process.env.MAVVIX_TAROT_LIVE!=='disabled';
 const hash=(v:string|Uint8Array)=>createHash('sha256').update(v).digest('hex');
@@ -182,6 +184,46 @@ function bulkOrderPreview(d:DatabaseSync,a:{references:string[];target:'confirme
  const rows=a.references.slice().sort().map(reference=>{const row=d.prepare("SELECT status,updated_at,payload FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);return {reference,status:row?String(row.status):'missing',updated:row?String(row.updated_at):'',payload:row?String(row.payload):'',eligible:!!row&&row.status===(a.target==='confirmed'?'pending':'confirmed')&&!JSON.parse(String(row.payload)).refundedAmount}});
  return {rows:rows.map(({reference,status,eligible})=>({reference,status,eligible})),eligible:rows.filter(row=>row.eligible).length,token:hash(JSON.stringify([a.target,rows]))};
 }
+
+function saveConfig(d:DatabaseSync,current:{revision:number;config:LiveConfig},revision:number,config:LiveConfig,actor:AdminActor|undefined,auditAction:string,auditTarget:string){
+  if(revision!==current.revision)return {error:'conflict'};
+  if(images(config).some(id=>!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)))return {error:'missingImage'};
+  // Existing active orders must remain restockable; archived products may be hidden.
+  const active=d.prepare("SELECT payload FROM tarot_requests WHERE kind='order' AND status NOT IN ('cancelled','completed')").all();
+  if(active.some(row=>JSON.parse(String(row.payload)).items.some((line:{id:string;variantId?:string;reservedStock?:boolean;sku?:string;variantOptions?:Record<string,string>})=>{const p=config.products.find(p=>p.id===line.id);if(!p)return true;if(!line.variantId)return line.reservedStock!==false&&!!p.variations;const v=p.variations?.items.find(v=>v.id===line.variantId);return !v||v.sku!==line.sku||Object.keys(v.options).length!==Object.keys(line.variantOptions??{}).length||Object.entries(v.options).some(([k,value])=>line.variantOptions?.[k]!==value);})))return {error:'activeOrderProduct'};
+  const pixels=config.adPixels,previous=current.config.adPixels;
+  if(pixels&&previous){const copyChanged=JSON.stringify([pixels.heading,pixels.description,pixels.cta,pixels.image??null,config.brand])!==JSON.stringify([previous.heading,previous.description,previous.cta,previous.image??null,current.config.brand]);for(const key of ['meta','tiktok','snap'] as const){if(previous[key].approved&&(copyChanged||pixels[key].id!==previous[key].id)){pixels[key].approved=false;pixels[key].enabled=false;}}}
+  restoreReferencedMedia(d,images(config),actor);write(d,current.revision,config);recordAudit(d,actor,auditAction,auditTarget);return {ok:true};
+}
+export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
+ if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
+  const {revision,config}=read(),q=(a.query??'').toLowerCase();
+  const rows=(a.action==='catalogProductRead'?config.products:config.categories).filter(p=>!q||[p.id,p.name.ar,p.name.en].some(v=>v.toLowerCase().includes(q)));
+  const total=rows.length,pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
+  return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible}))}:{})};
+ }
+ return transaction(d=>{
+  const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
+  const config=structuredClone(current.config),p=config.products.find(x=>x.id===a.id),c=config.categories.find(x=>x.id===a.id);
+  switch(a.action){
+   case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};config.products.push({id:a.id,...a.copy,price:null,stock:0,visible:false,featured:false,requestOnly:false});break;
+   case 'catalogProductEdit':if(!p)return {error:'notFound'};Object.assign(p,a.copy);break;
+   case 'catalogProductPrice':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.price=a.price;break;
+   case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
+   case 'catalogProductPublish':if(!p)return {error:'notFound'};p.visible=a.visible;break;
+   case 'catalogProductDelete':if(!p)return {error:'notFound'};if(p.visible)return {error:'hideBeforeDelete'};config.products=config.products.filter(x=>x.id!==a.id);break;
+   case 'catalogCategoryCreate':if(c)return {error:'duplicateCategory'};config.categories.push({id:a.id,...a.copy,visible:false});break;
+   case 'catalogCategoryEdit':if(!c)return {error:'notFound'};Object.assign(c,a.copy);break;
+   case 'catalogCategoryPublish':if(!c)return {error:'notFound'};c.visible=a.visible;break;
+   case 'catalogCategoryDelete':if(!c)return {error:'notFound'};if(c.visible)return {error:'hideBeforeDelete'};config.categories=config.categories.filter(x=>x.id!==a.id);break;
+  }
+  const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.id);
+  return 'error'in result?result:{ok:true,revision:current.revision+1};
+ });
+}
+
 export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  if(a.action==='ownerBulkPreview'||a.action==='ownerBulkApply'){
   if(actor?.role!=='owner')return {error:'forbidden'};
@@ -204,14 +246,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  const current=read(d);
  if(a.action==='save'){
   if(actor?.role!=='owner')return {error:'forbidden'};
-  if(a.revision!==current.revision)return {error:'conflict'};
-  if(images(a.config).some(id=>!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)))return {error:'missingImage'};
-  // Existing active orders must remain restockable; archived products may be hidden.
-  const active=d.prepare("SELECT payload FROM tarot_requests WHERE kind='order' AND status NOT IN ('cancelled','completed')").all();
-  if(active.some(row=>JSON.parse(String(row.payload)).items.some((line:{id:string;variantId?:string;reservedStock?:boolean;sku?:string;variantOptions?:Record<string,string>})=>{const p=a.config.products.find(p=>p.id===line.id);if(!p)return true;if(!line.variantId)return line.reservedStock!==false&&!!p.variations;const v=p.variations?.items.find(v=>v.id===line.variantId);return !v||v.sku!==line.sku||Object.keys(v.options).length!==Object.keys(line.variantOptions??{}).length||Object.entries(v.options).some(([k,value])=>line.variantOptions?.[k]!==value);})))return {error:'activeOrderProduct'};
-  const pixels=a.config.adPixels,previous=current.config.adPixels;
-  if(pixels&&previous){const copyChanged=JSON.stringify([pixels.heading,pixels.description,pixels.cta,pixels.image??null,a.config.brand])!==JSON.stringify([previous.heading,previous.description,previous.cta,previous.image??null,current.config.brand]);for(const key of ['meta','tiktok','snap'] as const){if(previous[key].approved&&(copyChanged||pixels[key].id!==previous[key].id)){pixels[key].approved=false;pixels[key].enabled=false;}}}
-  restoreReferencedMedia(d,images(a.config),actor);write(d,current.revision,a.config);recordAudit(d,actor,'save','config');return {ok:true};
+  return saveConfig(d,current,a.revision,a.config,actor,'save','config');
  }
  const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=?').get(a.reference);if(!row)return {error:'notFound'};
  const record=rowRecord(row);
