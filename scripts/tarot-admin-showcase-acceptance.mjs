@@ -1,3 +1,4 @@
+import {adminFooterAcceptance} from './tarot-admin-footer-acceptance.mjs';
 export async function adminShowcaseAcceptance({admin,operator,browser,base,a,successful,assert,pass}){
  const before=await successful(operator,{action:'read'}),category=before.config.categories.find(c=>c.visible&&before.config.products.filter(p=>p.category===c.id&&p.visible).length>=2);assert.ok(category);
  const guest=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),page=await guest.newPage();await page.setViewportSize({width:390,height:900});
@@ -5,4 +6,5 @@ export async function adminShowcaseAcceptance({admin,operator,browser,base,a,suc
  for(const lang of ['ar','en']){await page.goto('/'+lang+'/tarot-egypt');const section=page.getByTestId('catalog-showcase-'+id);await section.getByRole('heading',{name:lang==='ar'?'مجموعة اختبار موسمية':'QA Seasonal Collection',exact:true}).waitFor();assert.equal(await section.locator('article').count(),2);assert.equal(await section.getByRole('link',{name:lang==='ar'?'عرض المجموعة':'View collection',exact:true}).getAttribute('href'),'/'+lang+'/tarot-egypt/collections/'+category.id);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
  pass('Admin catalog showcase: custom section, category, product limit and bilingual collection link');
  }finally{const current=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:current.revision,config:{...current.config,blocks:before.config.blocks}});await guest.close();await admin.goto(a);}
+ await adminFooterAcceptance({admin,operator,browser,base,a,successful,assert,pass});
 }
