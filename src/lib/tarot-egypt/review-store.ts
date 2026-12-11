@@ -2,7 +2,7 @@ import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
 import {randomUUID,createHash} from 'node:crypto';
 import type {LiveConfig} from './live-model';
-import type {AdminActor} from './staff-model';
+import {actorCanCapability,reviewCapability,type AdminActor} from './staff-model';
 import {recordAudit} from './staff-store';
 import type {ReviewAction,Review,ModerationReview} from './review-model';
 export function ensureReviewTables(d:DatabaseSync){d.exec(`
@@ -28,7 +28,7 @@ export function reviewAction(d:DatabaseSync,c:LiveConfig,a:ReviewAction,actor?:A
   const now=new Date().toISOString(),id=randomUUID();
   d.prepare('INSERT INTO tarot_product_reviews VALUES(?,?,?,?,?,?,?,?)').run(id,a.productId,a.reference,a.rating,a.body,'pending',now,now);return {ok:true};
  }
- if(actor?.role!=='owner')return {error:'forbidden'};
+ if(!actorCanCapability(actor,reviewCapability(a.action,'status'in a?a.status:undefined)))return {error:'forbidden'};
  if(a.action==='reviewsModerateList'){
   const count=Number(d.prepare('SELECT count(*) AS n FROM tarot_product_reviews WHERE status=?').get(a.status)?.n),pages=Math.max(1,Math.ceil(count/30)),page=Math.min(a.page??1,pages);
   const items:ModerationReview[]=d.prepare('SELECT id,product_id,rating,body,status,created_at,updated_at FROM tarot_product_reviews WHERE status=? ORDER BY created_at DESC,id LIMIT 30 OFFSET ?').all(a.status,(page-1)*30).map(x=>({...review(x),productId:String(x.product_id),status:x.status as ModerationReview['status'],updatedAt:String(x.updated_at)}));return {items,count,page,pages};

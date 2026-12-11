@@ -2,7 +2,7 @@ import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import type {LiveConfig} from './live-model';
-import type {AdminActor} from './staff-model';
+import {actorCanCapability,type AdminActor} from './staff-model';
 import {recordAudit} from './staff-store';
 import type {RecoveryAction,RecoveryItems,RecoveryList} from './recovery-model';
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex');
@@ -39,12 +39,12 @@ export function recoveryAction(d:DatabaseSync,c:LiveConfig,a:RecoveryAction,acto
   if(!available(items))return {error:'stock'};
   return {items,expiresAt:Number(row.expires_at)};
  }
- if(actor?.role!=='owner')return {error:'forbidden'};
+ if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='cartRecoveryList'){
   const stats=d.prepare('SELECT count(*) total,coalesce(sum(reference IS NULL),0) saved,coalesce(sum(reference IS NOT NULL),0) converted,coalesce(sum(reference IS NULL AND phone IS NOT NULL AND contacted_at IS NULL),0) contactable FROM tarot_saved_carts WHERE expires_at>?').get(now)!;
   const total=Number(stats.total),pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
   const rows=d.prepare('SELECT id,items,phone,created_at,expires_at,contacted_at,reference FROM tarot_saved_carts WHERE expires_at>? ORDER BY created_at DESC,id LIMIT 25 OFFSET ?').all(now,(page-1)*25);
-  const result:RecoveryList={total,page,pages,counts:{saved:Number(stats.saved),converted:Number(stats.converted),contactable:c.cartRecovery?.enabled&&c.cartRecovery.allowContact?Number(stats.contactable):0},items:rows.map(row=>({id:String(row.id),items:JSON.parse(String(row.items)),phone:c.cartRecovery?.enabled&&c.cartRecovery.allowContact&&!row.reference&&!row.contacted_at&&row.phone?String(row.phone):null,createdAt:Number(row.created_at),expiresAt:Number(row.expires_at),contactedAt:row.contacted_at===null?null:Number(row.contacted_at),status:row.reference?'converted':'saved',reference:row.reference?String(row.reference):null}))};
+  const result:RecoveryList={total,page,pages,counts:{saved:Number(stats.saved),converted:Number(stats.converted),contactable:actorCanCapability(actor,'cartRecoveryContactRead')&&c.cartRecovery?.enabled&&c.cartRecovery.allowContact?Number(stats.contactable):0},items:rows.map(row=>({id:String(row.id),items:JSON.parse(String(row.items)),phone:actorCanCapability(actor,'cartRecoveryContactRead')&&c.cartRecovery?.enabled&&c.cartRecovery.allowContact&&!row.reference&&!row.contacted_at&&row.phone?String(row.phone):null,createdAt:Number(row.created_at),expiresAt:Number(row.expires_at),contactedAt:row.contacted_at===null?null:Number(row.contacted_at),status:row.reference?'converted':'saved',reference:row.reference?String(row.reference):null}))};
   return result;
  }
  if(a.action==='cartRecoveryPurge'){const removed=d.prepare('DELETE FROM tarot_saved_carts WHERE expires_at<=?').run(now);recordAudit(d,actor,a.action,'expired');return {ok:true,removed:Number(removed.changes)};}

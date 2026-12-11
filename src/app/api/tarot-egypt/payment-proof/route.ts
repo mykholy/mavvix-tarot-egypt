@@ -1,12 +1,13 @@
 import {NextRequest,NextResponse} from 'next/server';
-import {adminValid,ADMIN_COOKIE,liveEnabled,canSubmitPaymentProof,storePaymentProof,readPaymentProof} from '@/lib/tarot-egypt/live-store';
+import {adminActor,ADMIN_COOKIE,liveEnabled,canSubmitPaymentProof,storePaymentProof,readPaymentProof} from '@/lib/tarot-egypt/live-store';
+import {actorCanCapability} from '@/lib/tarot-egypt/staff-model';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; sandbox"};
 const json=(data:object,status=200)=>NextResponse.json(data,{status,headers});
 export async function GET(request:NextRequest){
  if(!liveEnabled())return json({error:'notFound'},404);
- if(!adminValid(request.cookies.get(ADMIN_COOKIE)?.value))return json({error:'unauthorized'},401);
+ const actor=adminActor(request.cookies.get(ADMIN_COOKIE)?.value);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,'paymentProofRead'))return json({error:'forbidden'},403);
  const bytes=readPaymentProof(request.nextUrl.searchParams.get('reference')??'');
  return bytes?new NextResponse(Buffer.from(bytes),{headers:{...headers,'Content-Type':'image/webp','Content-Disposition':'inline; filename="payment-proof.webp"'}}):json({error:'notFound'},404);
 }
