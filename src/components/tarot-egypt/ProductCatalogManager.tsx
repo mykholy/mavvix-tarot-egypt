@@ -1,12 +1,13 @@
 'use client';
-import {useState,type ReactNode} from 'react';
+import {useState,useEffect,type ReactNode} from 'react';
 import {Plus,Search,Package,ChevronLeft,ChevronRight,ArrowLeft,SlidersHorizontal} from 'lucide-react';
 import type {Lang} from '@/lib/tarot-egypt/content';
 import {productStock,type LiveConfig,type LiveProduct} from '@/lib/tarot-egypt/live-model';
 import {tx,field,btn,cash,Picture} from './LiveShared';
 type Filter='all'|'published'|'hidden'|'stocked'|'out'|'request'|'variants';
-export function ProductCatalogManager({locale,config,onAdd,renderEditor}:{locale:Lang;config:LiveConfig;onAdd:()=>string|null;renderEditor:(product:LiveProduct)=>ReactNode}){
+export function ProductCatalogManager({locale,config,onAdd,renderEditor,invalidProduct,invalidAttempt}:{locale:Lang;config:LiveConfig;onAdd:()=>string|null;renderEditor:(product:LiveProduct)=>ReactNode;invalidProduct?:string|null;invalidAttempt?:number}){
  const t=(a:string,e:string)=>tx(locale,a,e),[query,setQuery]=useState(''),[category,setCategory]=useState(''),[filter,setFilter]=useState<Filter>('all'),[page,setPage]=useState(1),[selected,setSelected]=useState<string|null>(null);
+ useEffect(()=>{if(invalidProduct)setSelected(invalidProduct);},[invalidProduct,invalidAttempt]);
  const products=config.products,product=products.find(p=>p.id===selected),needle=query.trim().toLowerCase();
  const matches=products.filter(p=>(!category||p.category===category)&&(!needle||[p.id,p.name.ar,p.name.en,...(p.variations?.items??[]).map(v=>v.sku)].some(x=>x.toLowerCase().includes(needle)))&&(filter==='all'||filter==='published'&&p.visible||filter==='hidden'&&!p.visible||filter==='stocked'&&p.visible&&!p.requestOnly&&productStock(p)>0||filter==='out'&&p.visible&&!p.requestOnly&&productStock(p)===0||filter==='request'&&!!p.requestOnly||filter==='variants'&&!!p.variations));
  const pages=Math.max(1,Math.ceil(matches.length/12)),current=Math.min(page,pages);

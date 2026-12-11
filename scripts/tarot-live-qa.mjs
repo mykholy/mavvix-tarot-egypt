@@ -6,6 +6,7 @@ import {adminPromotionAcceptance} from './tarot-admin-promotion-acceptance.mjs';
 import {adminVariantAcceptance} from './tarot-admin-variant-acceptance.mjs';
 import {adminShippingAcceptance} from './tarot-admin-shipping-acceptance.mjs';
 import {checkoutCountryAcceptance} from './tarot-checkout-country-acceptance.mjs';
+import {adminInlineValidationAcceptance} from './tarot-admin-inline-validation-acceptance.mjs';
 import {clientCollectionsAcceptance} from './tarot-client-collections-acceptance.mjs';
 import {paymentProofAcceptance} from './tarot-payment-proof-acceptance.mjs';
 import {lunarZodiacAcceptance} from './tarot-lunar-zodiac-acceptance.mjs';
@@ -138,6 +139,7 @@ try{
  await adminShowcaseAcceptance({admin,operator,browser,base,a,successful,assert,pass});
  await lunarZodiacAcceptance({admin,operator,browser,base,a,successful,assert,pass,output});
  await clientCollectionsAcceptance({admin,operator,browser,base,a,successful,assert,pass});
+ await adminInlineValidationAcceptance({admin,operator,a,successful,assert,pass});
  await checkoutCountryAcceptance({browser,base,assert,pass});
  await adminShippingAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
  await adminVariantAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
