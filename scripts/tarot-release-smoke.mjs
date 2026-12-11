@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url';
 export const checks = [
   ...['ar', 'en'].flatMap(locale => [
     '', '/shop', '/sessions', '/track', '/account', '/contact', '/privacy', '/terms', '/admin',
-  ].map(path => ({path: '/' + locale + '/tarot-egypt' + path, type: 'text/html'}))),
+  ].map(path => ({path: '/' + locale + '' + path, type: 'text/html'}))),
   {path: '/sitemap.xml', type: 'xml'},
 ];
 

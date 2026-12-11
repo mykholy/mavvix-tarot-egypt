@@ -72,7 +72,7 @@ export function renderAdLanding(locale,config,nonce,copy={}){
   const enabled=copy.preview?[]:providers.filter(p=>safe[p.key]);
   const image=typeof copy.image==='string'&&/^[a-f0-9]{64}$/.test(copy.image)?'/api/tarot-egypt/media/'+copy.image:'/assets/tarot-egypt/generated/hero-01.webp';
   const brand=escapeHtml(copy.brand??'Tarot Egypt'),heading=escapeHtml(copy.heading??t('اكتشفي اختيارات المتجر','Discover the boutique')),description=escapeHtml(copy.description??t('تصفحي المجموعة واختاري ما يناسب ذوقك.','Explore the collection and find something that suits your style.')),cta=escapeHtml(copy.cta??t('تصفح المتجر','Browse the shop'));
-  const base='/'+(ar?'ar':'en')+'/tarot-egypt';
+  const base='/'+(ar?'ar':'en');
   const label=enabled.map(p=>'<label><input type="checkbox" value="'+p.key+'"> '+p.name+'</label>').join('');
   const script=enabled.length?'<script nonce="'+nonce+'">const config='+JSON.stringify(safe)+';const startPixel='+startPixel.toString()+';'+
     'const panel=document.getElementById("choices"),status=document.getElementById("status"),allow=document.getElementById("allow"),stop=document.getElementById("stop");'+

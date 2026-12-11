@@ -48,7 +48,7 @@ NODE
     if pm2 describe "$PM2_NAME" >/dev/null 2>&1; then pm2 delete "$PM2_NAME"; fi
     pm2 start "$CONF"
     for attempt in $(seq 1 40); do
-      if curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/ar/tarot-egypt" && curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/en/tarot-egypt/admin" && curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/sitemap.xml"; then
+      if curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/ar" && curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/en/admin" && curl --fail --silent --max-time 5 -o /dev/null "http://127.0.0.1:$PORT/sitemap.xml"; then
         pm2 save
         echo 'Local readiness checks passed.'
         exit 0
