@@ -6,7 +6,7 @@ type Platform='google'|'meta';
 const localized=(ar:string,en:string)=>({ar,en});
 const labels:Record<string,{ar:string;en:string}>={shop:localized('المتجر','Shop'),sessions:localized('الجلسات','Sessions'),about:localized('عنّا','About'),guide:localized('دليل الاختيار','Selection guide'),gifts:localized('الهدايا','Gifts'),journal:localized('المجلة','Journal'),faq:localized('الأسئلة الشائعة','FAQ'),contact:localized('تواصل معنا','Contact'),privacy:localized('الخصوصية','Privacy'),terms:localized('الشروط','Terms')};
 export function publicOrigin(){try{const u=new URL(process.env.TAROT_PUBLIC_ORIGIN??'');return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.origin:null}catch{return null}}
-const pathUrl=(origin:string,locale:Locale,path:string[])=>origin+'/'+locale+'/tarot-egypt'+(path.length?'/'+path.map(encodeURIComponent).join('/'):'');
+const pathUrl=(origin:string,locale:Locale,path:string[])=>origin+'/'+locale+(path.length?'/'+path.map(encodeURIComponent).join('/'):'');
 const mediaUrl=(origin:string,id:string)=>origin+'/api/tarot-egypt/media/'+encodeURIComponent(id);
 export function feedEligible(p:LiveProduct){return p.visible&&!p.requestOnly&&!p.illustrativeImage&&p.price!==null&&p.price>0&&!!p.image&&!(p as LiveProduct&{variations?:unknown}).variations;}
 export function approvedCatalog(c:LiveConfig){if(!c.catalogFeed?.enabled)return [];return c.catalogFeed.entries.flatMap(entry=>{const product=c.products.find(p=>p.id===entry.productId);const category=product&&c.categories.find(x=>x.id===product.category&&x.visible);return product&&category&&feedEligible(product)?[{entry,product,category}]:[]});}

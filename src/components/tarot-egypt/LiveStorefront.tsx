@@ -30,7 +30,7 @@ import {SalesConcierge} from './SalesConcierge';
 import {CustomerAccount} from './CustomerAccount';
 import type {RecoveryItems} from '@/lib/tarot-egypt/recovery-model';
 export function LiveStorefront({locale,initial,path,customerSignedIn=false,aiEnabled=false}:{locale:Lang;initial:LiveConfig;path:string[];customerSignedIn?:boolean;aiEnabled?:boolean}){
- const t=(a:string,e:string)=>tx(locale,a,e),base='/'+locale+'/tarot-egypt',ar=locale==='ar';
+ const t=(a:string,e:string)=>tx(locale,a,e),base='/'+locale,ar=locale==='ar';
  const [config,setConfig]=useState(initial),[menu,setMenu]=useState(false),[bag,setBag]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[receipt,setReceipt]=useState<Receipt|null>(null),[query,setQuery]=useState(''),[category,setCategory]=useState(path[0]==='collections'?path[1]??'':'');
  const [sort,setSort]=useState('featured'),[min,setMin]=useState(''),[max,setMax]=useState(''),[available,setAvailable]=useState(false),[onlyFavorites,setOnlyFavorites]=useState(false),[favorites,setFavorites]=useState<string[]>([]);
  const [recoveryToken,setRecoveryToken]=useState(''),[restoreToken,setRestoreToken]=useState(''),[restoreError,setRestoreError]=useState(''),[restoreBusy,setRestoreBusy]=useState(false);
