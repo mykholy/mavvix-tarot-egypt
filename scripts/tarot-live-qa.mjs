@@ -140,7 +140,7 @@ try{
  await lunarZodiacAcceptance({admin,operator,browser,base,a,successful,assert,pass,output});
  await clientCollectionsAcceptance({admin,operator,browser,base,a,successful,assert,pass});
  await adminInlineValidationAcceptance({admin,operator,a,successful,assert,pass});
- await checkoutCountryAcceptance({browser,base,assert,pass});
+ await checkoutCountryAcceptance({browser,base,assert,pass,output});
  await adminShippingAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
  await adminVariantAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
  await adminPromotionAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
