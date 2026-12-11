@@ -26,7 +26,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,chmodSync,readFileSync} from 'node:fs';
 import {dirname,resolve,isAbsolute} from 'node:path';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
-import {initialConfig,configSchema,publicConfig,allowedSlots,minutes,cairoNow,variantLabel,productStock,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
+import {initialConfig,configSchema,publicConfig,allowedSlots,minutes,cairoNow,variantLabel,productStock,normalizePhone,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
@@ -48,6 +48,7 @@ function db(){
  try{
  d.exec(`CREATE TABLE IF NOT EXISTS tarot_config(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,document TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_requests(reference TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('order','booking')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL, phone_hash TEXT NOT NULL, payload TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS tarot_payment_proofs(reference TEXT PRIMARY KEY REFERENCES tarot_requests(reference),bytes BLOB NOT NULL,updated_at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS tarot_requests_kind ON tarot_requests(kind,created_at);
  CREATE INDEX IF NOT EXISTS tarot_requests_created ON tarot_requests(created_at);
  CREATE TABLE IF NOT EXISTS tarot_media(id TEXT PRIMARY KEY, bytes BLOB NOT NULL, created_at TEXT NOT NULL);
@@ -144,22 +145,22 @@ export function getCustomerActor(token?:string){return customerActor(db(),token)
 export function manageCustomerAccount(a:CustomerAccountAction,token?:string){return transaction(d=>customerAccount(d,a,token,id=>loyaltySummary(d,id,read(d).config.loyalty)));}
 export function mutatePublic(a:PublicAction,accountId?:string){
  if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon,a.governorate,a.redeemPoints,accountId);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
- if(a.action==='track'){const d=db();const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id ASC LIMIT 100').all(x.reference).map(e=>({status:String(e.status),at:String(e.at)}));return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,events,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending',shipmentEvents:shipmentEvents(d,x.reference),refundedAmount:x.payload.refundedAmount??0})}};}
+ if(a.action==='track'){const d=db();const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id ASC LIMIT 100').all(x.reference).map(e=>({status:String(e.status),at:String(e.at)}));return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,events,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending',paymentRecipient:x.payload.paymentRecipient,paymentProofEnabled:x.payload.paymentProofEnabled===true,proofSubmitted:x.payload.proofSubmitted===true,shipmentEvents:shipmentEvents(d,x.reference),refundedAmount:x.payload.refundedAmount??0})}};}
  if(a.action==='availability'){const d=db(),c=read(d).config,s=c.services.find(v=>v.id===a.service);return {slots:s?allowedSlots(c,s,a.date,reserved(d,a.date)):[]};}
  return transaction(d=>{
  if(a.saveToAccount&&!accountId)return {error:'unauthorized'};if(a.action==='checkout'&&a.redeemPoints&&(!a.saveToAccount||!accountId||!a.expected))return {error:'rewardUnavailable'};
  const {attribution,...requestBody}=a;
  const fingerprint=hash(JSON.stringify(requestBody)+(a.saveToAccount?'\0'+accountId:''));const previous=d.prepare('SELECT * FROM tarot_requests WHERE request_id=?').get(a.id);
- if(previous){if(previous.fingerprint!==fingerprint)return {error:'conflict'};const x=rowRecord(previous);return {receipt:{reference:x.reference,status:x.status,kind:x.kind,createdAt:x.createdAt,...(x.kind==='order'?{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending'}:{date:x.payload.date,slot:x.payload.slot})},config:publicConfig(read(d).config)};}
+ if(previous){if(previous.fingerprint!==fingerprint)return {error:'conflict'};const x=rowRecord(previous);return {receipt:{reference:x.reference,status:x.status,kind:x.kind,createdAt:x.createdAt,...(x.kind==='order'?{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending',paymentRecipient:x.payload.paymentRecipient,paymentProofEnabled:x.payload.paymentProofEnabled===true,proofSubmitted:x.payload.proofSubmitted===true}:{date:x.payload.date,slot:x.payload.slot})},config:publicConfig(read(d).config)};}
  const {revision,config:c}=read(d);const now=new Date().toISOString();const kind=a.action==='checkout'?'order':'booking';let payload:Record<string,unknown>;
  if(a.action==='checkout'){
-  const paymentMethod=a.paymentMethod??'confirm';if((paymentMethod==='whatsapp'&&!c.payment?.whatsapp)||(paymentMethod==='instapay'&&!c.payment?.instapay))return {error:'paymentUnavailable'};
+  const paymentMethod=a.paymentMethod??'confirm';if((paymentMethod==='whatsapp'&&!c.payment?.whatsapp)||(paymentMethod==='instapay'&&!c.payment?.instapay)||(paymentMethod==='vodafoneCash'&&!c.payment?.vodafoneCash))return {error:'paymentUnavailable'};
   const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const lines=prepared.lines!;
   if(!checkoutCountryAllowed(c,a.address.country)||c.shippingZones?.enabled&&(!['Egypt','مصر'].includes(a.address.country)||!a.expected))return {error:'shippingUnavailable'};
   const quote=quoteCart(d,c,lines,a.coupon,a.address.governorate,a.redeemPoints,accountId);if('error'in quote)return quote;
   if(a.expected&&(a.expected.subtotal!==quote.subtotal||a.expected.discount!==quote.discount||a.expected.shipping!==quote.shipping))return {error:'priceChanged'};
   if(a.redeemPoints&&quote.total===null)return {error:'rewardUnavailable'};if(c.shippingZones?.enabled&&!quote.delivery)return {error:'shippingUnavailable'};
-  payload={customer:a.customer,address:quote.delivery?{...a.address,governorate:quote.delivery.name.en}:a.address,...(quote.delivery?{delivery:quote.delivery}:{}),items:lines,grossSubtotal:quote.subtotal,subtotal:quote.netSubtotal,discount:quote.discount,promotion:quote.promotion,shipping:quote.shipping,total:quote.total,paymentMethod,paymentStatus:'pending',...(quote.redemption?{redeemedPoints:quote.redemption.points,rewardDiscount:quote.redemption.discount}:{}),...(a.saveToAccount&&accountId&&c.loyalty?.enabled&&quote.total!==null?{loyaltyPoints:Math.floor(quote.netSubtotal/c.loyalty.spendPerPoint)}:{})};
+  payload={customer:a.customer,address:quote.delivery?{...a.address,governorate:quote.delivery.name.en}:a.address,...(quote.delivery?{delivery:quote.delivery}:{}),items:lines,grossSubtotal:quote.subtotal,subtotal:quote.netSubtotal,discount:quote.discount,promotion:quote.promotion,shipping:quote.shipping,total:quote.total,paymentMethod,paymentStatus:'pending',...((paymentMethod==='instapay'||paymentMethod==='vodafoneCash')?{paymentRecipient:paymentMethod==='instapay'?c.payment?.instapayAddress:c.payment?.vodafoneCashNumber,paymentProofEnabled:c.payment?.proofEnabled!==false}:{}),...(quote.redemption?{redeemedPoints:quote.redemption.points,rewardDiscount:quote.redemption.discount}:{}),...(a.saveToAccount&&accountId&&c.loyalty?.enabled&&quote.total!==null?{loyaltyPoints:Math.floor(quote.netSubtotal/c.loyalty.spendPerPoint)}:{})};
   for(const line of lines)if(line.reservedStock){const p=c.products.find(x=>x.id===line.id)!;const target=line.variantId?p.variations!.items.find(v=>v.id===line.variantId)!:p;target.stock-=line.quantity;}
   write(d,revision,c);
  }else{
@@ -173,7 +174,7 @@ export function mutatePublic(a:PublicAction,accountId?:string){
  if(a.action==='checkout')completeRecovery(d,a.recoveryToken,a.items,a.customer.phone,reference);
  if(kind==='order'&&payload.promotion){const used=payload.promotion as {id:string};d.prepare('INSERT INTO tarot_promotion_uses VALUES(?,?,?)').run(used.id,reference,now);}
  d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(reference,'pending',now);
- return {receipt:{reference,status:'pending',kind,createdAt:now,...(kind==='order'?{subtotal:payload.subtotal,grossSubtotal:payload.grossSubtotal,discount:payload.discount,total:payload.total,shipping:payload.shipping,paymentMethod:payload.paymentMethod,paymentStatus:payload.paymentStatus}:{date:payload.date,slot:payload.slot})},config:publicConfig(c)};
+ return {receipt:{reference,status:'pending',kind,createdAt:now,...(kind==='order'?{subtotal:payload.subtotal,grossSubtotal:payload.grossSubtotal,discount:payload.discount,total:payload.total,shipping:payload.shipping,paymentMethod:payload.paymentMethod,paymentStatus:payload.paymentStatus,paymentRecipient:payload.paymentRecipient,paymentProofEnabled:payload.paymentProofEnabled===true,proofSubmitted:false}:{date:payload.date,slot:payload.slot})},config:publicConfig(c)};
  });
 }
 function orderDetails(d:DatabaseSync,reference:string){const row=d.prepare("SELECT * FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};const phoneHash=String(row.phone_hash);const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(status='completed'),0) AS completed,coalesce(sum(status='cancelled'),0) AS cancelled FROM tarot_requests WHERE phone_hash=? AND kind='order'").get(phoneHash)!;const history=d.prepare("SELECT reference,status,created_at FROM tarot_requests WHERE phone_hash=? AND kind='order' ORDER BY created_at DESC LIMIT 50").all(phoneHash).map(x=>({reference:String(x.reference),status:String(x.status),createdAt:String(x.created_at)}));const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({status:String(x.status),at:String(x.at)}));const notes=d.prepare('SELECT id,note,at FROM tarot_order_notes WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({id:Number(x.id),note:String(x.note),at:String(x.at)}));const tag=String(d.prepare('SELECT tag FROM tarot_customer_tags WHERE phone_hash=?').get(phoneHash)?.tag??'standard');return {stats:{total:Number(stats.total),completed:Number(stats.completed),cancelled:Number(stats.cancelled)},history,events,notes,tag};}
@@ -260,3 +261,20 @@ export function getAnalytics(days:AnalyticsDays):LiveAnalytics{
  d.exec('COMMIT');return result;
  }catch(e){d.exec('ROLLBACK');throw e;}
 }
+
+function paymentProofOrder(d:DatabaseSync,reference:string,phone:string){
+ if(!/^TE-O-[A-F0-9]{16}$/.test(reference)||!/^\d{8,15}$/.test(normalizePhone(phone)))return null;
+ const row=d.prepare("SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=? AND kind='order'").get(reference,hash(normalizePhone(phone)));
+ if(!row)return null;const order=rowRecord(row),p=order.payload;
+ return order.status!=='cancelled'&&p.paymentStatus!=='verified'&&!p.refundedAmount&&p.paymentProofEnabled===true&&typeof p.total==='number'&&p.total>0&&['instapay','vodafoneCash'].includes(String(p.paymentMethod))?order:null;
+}
+export function canSubmitPaymentProof(reference:string,phone:string){return !!paymentProofOrder(db(),reference,phone);}
+export function storePaymentProof(reference:string,phone:string,bytes:Uint8Array){return transaction(d=>{
+ const order=paymentProofOrder(d,reference,phone);if(!order)return false;
+ const current=d.prepare('SELECT length(bytes) AS n FROM tarot_payment_proofs WHERE reference=?').get(reference);
+ const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_payment_proofs').get()?.n);
+ if(size-Number(current?.n??0)+bytes.byteLength>200*1024*1024)return false;
+ const now=new Date().toISOString();d.prepare('INSERT INTO tarot_payment_proofs(reference,bytes,updated_at) VALUES(?,?,?) ON CONFLICT(reference) DO UPDATE SET bytes=excluded.bytes,updated_at=excluded.updated_at').run(reference,bytes,now);
+ d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify({...order.payload,proofSubmitted:true,proofUpdatedAt:now}),now,reference);return true;
+});}
+export function readPaymentProof(reference:string){if(!/^TE-O-[A-F0-9]{16}$/.test(reference))return null;const row=db().prepare('SELECT bytes FROM tarot_payment_proofs WHERE reference=?').get(reference);return row?.bytes instanceof Uint8Array?row.bytes:null;}
