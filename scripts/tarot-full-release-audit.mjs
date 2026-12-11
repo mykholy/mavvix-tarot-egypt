@@ -5,7 +5,7 @@ export async function fullReleaseAudit({admin,browser,base,a,assert,pass}){
  const guest=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),viewport=admin.viewportSize(),errors=[],onError=e=>errors.push(e.message);admin.on('pageerror',onError);
  try{
   const sitemap=await guest.request.get('/sitemap.xml');assert.equal(sitemap.status(),200);const xml=await sitemap.text(),urls=[...new Set(Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g),m=>new URL(m[1]).pathname))];assert.ok(urls.length>=100);
-  for(let i=0;i<urls.length;i+=6){await Promise.all(urls.slice(i,i+6).map(async path=>{const response=await guest.request.get(path,{maxRedirects:0});assert.equal(response.status(),200,path);const html=await response.text();assert.match(html,/<main\b/,'missing main: '+path);assert.ok(!html.includes('404: This page could not be found.'),'not-found marker: '+path);const lng=path.split('/')[1];assert.ok(html.includes('lang="'+lng+'"'),'language: '+path);}));}
+  for(let i=0;i<urls.length;i+=6){await Promise.all(urls.slice(i,i+6).map(async path=>{const response=await guest.request.get(path,{maxRedirects:0});assert.equal(response.status(),200,path);const html=await response.text();assert.match(html,/<main\b/,'missing main: '+path);assert.ok(!/<title>\s*404:/i.test(html),'not-found document title: '+path);const lng=path.split('/')[1];assert.ok(html.includes('lang="'+lng+'"'),'language: '+path);}));}
   pass('Full public sitemap: '+urls.length+' unique routes, HTTP 200, main landmark and correct document language');
   for(const [lng,width] of [['en',1440],['ar',390]]){
    await admin.setViewportSize({width,height:900});await admin.goto('/'+lng+'/admin');
