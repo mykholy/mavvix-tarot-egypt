@@ -1,0 +1,15 @@
+import {z} from 'zod';
+const localized=(ar:string,en:string)=>({ar,en});
+const copy=(max:number)=>z.object({ar:z.string().trim().min(1).max(max),en:z.string().trim().min(1).max(max)}).strict();
+const optionalCopy=z.object({ar:z.string().trim().max(4000),en:z.string().trim().max(4000)}).strict();
+const sign=z.object({month:z.number().int().min(1).max(12),name:copy(100),description:optionalCopy,image:z.string().regex(/^[a-f0-9]{64}$/).nullable()}).strict();
+export const lunarZodiacSchema=z.object({enabled:z.boolean(),showHome:z.boolean(),showDirectory:z.boolean(),title:copy(150),intro:copy(2000),credit:copy(150),button:copy(80),cta:copy(80),ctaRoute:z.enum(['sessions','shop','contact']),notice:copy(500),signs:z.array(sign).length(12).refine(items=>new Set(items.map(s=>s.month)).size===12,'Each Hijri month must occur exactly once')}).strict();
+export type LunarZodiac=z.infer<typeof lunarZodiacSchema>;
+export const lunarMonths=[
+ ['محرم','Muharram'],['صفر','Safar'],['ربيع الأول','Rabi al-Awwal'],['ربيع الآخر','Rabi al-Thani'],['جمادى الأولى','Jumada al-Ula'],['جمادى الآخرة','Jumada al-Akhirah'],['رجب','Rajab'],['شعبان','Shaban'],['رمضان','Ramadan'],['شوال','Shawwal'],['ذو القعدة','Dhu al-Qidah'],['ذو الحجة','Dhu al-Hijjah']
+] as const;
+export const lunarSymbols=['♔','🏰','🐎','🦚','▥','🦅','⚔','🔐','🐆','🦅','♛','✦'] as const;
+const names=[['برج الملوك','Kings'],['برج القصر','Palace'],['برج الجياد','Horses'],['برج الطاووس','Peacock'],['برج البروج','Towers'],['برج النسر','Eagle'],['برج الرمح','Spear'],['برج الريتاج','Ritaj'],['برج الفهد','Leopard'],['برج الصقر','Falcon'],['برج التاج','Crown'],['برج الوالي','Governor']] as const;
+export function defaultLunarZodiac():LunarZodiac{return {enabled:true,showHome:true,showDirectory:true,title:localized('دائرة الأبراج القمرية العربية','Arabic lunar zodiac'),intro:localized('دائرة أبراج بهوية عربية مستوحاة من الشهور الهجرية والبيئة العربية وتراثها. اكتشفي اسم برجك وفق الشهر الهجري الذي ولدتِ فيه، ضمن المنهج الذي تقدمه الدكتورة ولاء محسن.','A zodiac circle inspired by the Hijri months and Arab cultural heritage. Discover your sign according to your Hijri birth month in the system introduced by Dr. Walaa Mohsen.'),credit:localized('تأسيس دكتورة / ولاء محسن','Founded by Dr. Walaa Mohsen'),button:localized('اكتشفي برجك القمري','Discover my lunar sign'),cta:localized('اكتشفي جلساتنا','Explore our sessions'),ctaRoute:'sessions',notice:localized('التحويل وفق التقويم الهجري الحسابي وقد يختلف يوماً عن الرؤية المحلية. هذه دائرة رمزية ثقافية وليست حساباً لموضع القمر الفلكي أو اختباراً علمياً للصفات أو الجينات.','Uses the tabular Hijri calendar; local moon sighting may differ by a day. This is a cultural symbolic system, not an astronomical moon-position calculation or scientific personality or genetic assessment.'),signs:names.map(([ar,en],i)=>({month:i+1,name:localized(ar,en),description:localized('',''),image:null}))};}
+export const lunarSettings=(value:LunarZodiac|undefined)=>value??defaultLunarZodiac();
+export const lunarMonthLabel=(month:number,locale:'ar'|'en')=>lunarMonths[month-1]?.[locale==='ar'?0:1]??'';
