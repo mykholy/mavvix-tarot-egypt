@@ -1,0 +1,2 @@
+# Client launch readiness
+The owner overview includes a saved-configuration review. Counts are calculated from the persisted snapshot; no readiness percentage, false certification or production mutation. The catalog distinguishes illustrative imagery and on-request stock. Contact, payment and delivery checks indicate configuration presence only. Human/client approval, real payment receipt, visual QA, backup/restore, deployment and ad-platform approval remain explicit manual gates. Links open the relevant owner editor. No production data is changed.
