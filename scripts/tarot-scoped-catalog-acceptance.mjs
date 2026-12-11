@@ -1,0 +1,14 @@
+export async function scopedCatalogAcceptance({operator,browser,base,successful,api,assert,pass,randomUUID}){
+ const password=randomUUID()+randomUUID(),ctx=await browser.newContext({baseURL:base,extraHTTPHeaders:{'X-Real-IP':'192.0.2.212'}});
+ const account=await successful(operator,{action:'staffCreate',name:'QA Catalog Price',email:'qa-catalog-price@example.invalid',password,role:'support',permissions:[]});
+ const role=await successful(operator,{action:'staffRoleCreate',name:'QA Catalog Price',permissions:['catalogProductRead','catalogProductPrice']});
+ const before=await successful(operator,{action:'read'}),p=before.config.products.find(p=>!p.variations&&p.visible&&p.price!=null),newPrice=p.price+123;
+ try{await successful(operator,{action:'staffRoleAssign',staffId:account.id,roleId:role.id});await successful(ctx,{action:'login',email:'qa-catalog-price@example.invalid',password});
+ const list=await successful(ctx,{action:'catalogProductRead',query:p.id});assert.equal(list.rows.find(x=>x.id===p.id).price,p.price);assert.ok(!('config'in list)&&!('records'in list));
+ assert.equal((await api(ctx,{action:'read'})).status(),403);assert.equal((await api(ctx,{action:'catalogProductStock',revision:list.revision,id:p.id,stock:1})).status(),403);assert.equal((await api(ctx,{action:'catalogProductPrice',revision:list.revision,id:p.id,price:newPrice,stock:999})).status(),422);assert.equal((await api(ctx,{action:'catalogProductPublish',revision:list.revision,id:p.id,visible:false})).status(),403);
+ await successful(ctx,{action:'catalogProductPrice',revision:list.revision,id:p.id,price:newPrice});assert.equal((await api(ctx,{action:'catalogProductPrice',revision:list.revision,id:p.id,price:p.price})).status(),409);
+ const after=await successful(operator,{action:'read'});assert.equal(after.config.products.find(x=>x.id===p.id).price,newPrice);assert.deepEqual(after.config.payment,before.config.payment);assert.equal(after.config.products.find(x=>x.id===p.id).stock,p.stock);
+ const page=await ctx.newPage();await page.goto('/en/products/'+p.id);assert.ok((await page.locator('main').innerText()).includes(new Intl.NumberFormat('en-EG',{style:'currency',currency:'EGP',maximumFractionDigits:2}).format(newPrice/100)));
+ pass('Scoped catalog: price-only role, no owner snapshot, stock/publish denial, extra field rejection, optimistic conflict and public price propagation');
+ }finally{await ctx.close();const current=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:current.revision,config:{...current.config,products:before.config.products}});await successful(operator,{action:'staffRoleAssign',staffId:account.id,roleId:null});await successful(operator,{action:'staffUpdate',id:account.id,active:false});await successful(operator,{action:'staffRoleDelete',id:role.id});}
+}
