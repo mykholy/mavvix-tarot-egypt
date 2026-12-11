@@ -1,8 +1,8 @@
 import {z} from 'zod';
 import {categorySchema,productSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=productSchema.shape.id;
-const productCopy=productSchema.pick({name:true,description:true,category:true,image:true}).strict();
-const categoryCopy=categorySchema.pick({name:true,description:true,image:true}).strict();
+const productCopy=productSchema.pick({name:true,description:true,category:true}).strict();
+const categoryCopy=categorySchema.pick({name:true,description:true}).strict();
 export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogProductRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
  z.object({action:z.literal('catalogCategoryRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
