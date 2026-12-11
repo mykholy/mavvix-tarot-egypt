@@ -1,0 +1,27 @@
+name: Resolve country picker dependency lock
+on:
+  push:
+    branches: [feat/flagged-country-select-20261211]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve pinned dependencies
+        run: |
+          cp package-lock.json /tmp/original-lock.json
+          npm install --package-lock-only --ignore-scripts --save-exact --no-audit --no-fund react-select@5.10.2 country-flag-icons@1.6.20
+          node --input-type=commonjs <<'NODE'
+          const fs=require('node:fs');
+          const before=JSON.parse(fs.readFileSync('/tmp/original-lock.json','utf8'));
+          const after=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          for(const [key,value] of Object.entries(after.packages))if(JSON.stringify(before.packages[key])!==JSON.stringify(value))console.log('LOCK_DELTA '+JSON.stringify([key,value]));
+          for(const key of Object.keys(before.packages))if(!Object.hasOwn(after.packages,key))console.log('LOCK_REMOVE '+JSON.stringify(key));
+          console.log('LOCK_DONE '+Object.keys(after.packages).length);
+          NODE
