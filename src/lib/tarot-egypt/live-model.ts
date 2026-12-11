@@ -30,7 +30,7 @@ const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(s=>{const d=new Date(s
 const unique=<T>(values:T[])=>new Set(values).size===values.length;
 export const windowSchema=z.object({start:clock,end:clock}).strict().refine(v=>v.start<v.end);
 const windows=z.array(windowSchema).max(12).refine(v=>v.every((a,i)=>v.every((b,j)=>i===j||a.end<=b.start||b.end<=a.start)));
-export const categorySchema=z.object({id:slug,name:tr,image:imageId.nullable(),visible:z.boolean()}).strict();
+export const categorySchema=z.object({description:longText.optional(),id:slug,name:tr,image:imageId.nullable(),visible:z.boolean()}).strict();
 export const variantSchema=z.object({id:slug,sku:z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/),options:z.record(slug,slug),price,stock:z.number().int().min(0).max(100000),image:imageId.nullable(),visible:z.boolean()}).strict();
 const variantAttributeSchema=z.object({id:slug,name:tr,values:z.array(z.object({id:slug,name:tr}).strict()).min(1).max(20).refine(v=>unique(v.map(x=>x.id)))}).strict();
 export const variationsSchema=z.object({attributes:z.array(variantAttributeSchema).min(1).max(6).refine(v=>unique(v.map(x=>x.id))),items:z.array(variantSchema).max(250).refine(v=>unique(v.map(x=>x.id))&&unique(v.map(x=>x.sku.toLowerCase())))}).strict().superRefine((v,ctx)=>{
