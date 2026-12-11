@@ -5,6 +5,7 @@ import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
 import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews,manageMedia,manageRecovery,getCustomerActor,manageCustomerAccount} from '@/lib/tarot-egypt/live-store';
 import {publicActionSchema,adminActionSchema} from '@/lib/tarot-egypt/live-model';
 import {z} from 'zod';
+import {validationIssues} from '@/lib/tarot-egypt/field-validation';
 import {recoverySchema} from '@/lib/tarot-egypt/recovery-model';
 import {mediaActionSchema} from '@/lib/tarot-egypt/media-model';
 import {reviewActionSchema} from '@/lib/tarot-egypt/review-model';
@@ -36,7 +37,7 @@ export async function POST(request:NextRequest){
  const review=reviewActionSchema.safeParse(raw);if(review.success){const a=review.data;let actor;if(a.action==='reviewsModerateList'||a.action==='reviewModerate'){actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner')return json({error:'forbidden'},403);}else if(!checkRateLimit('tarot-reviews:'+a.action+':'+key,a.action==='reviewSubmit'?5:120).allowed)return json({error:'rateLimit'},429);const result=manageReviews(a,actor??undefined);return json(result,'error'in result?result.error==='notFound'?404:409:200);}
  const staff=staffActionSchema.safeParse(raw);if(staff.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&(staff.data.action!=='staffRead'||!actorCanReadOrders(actor)))return json({error:'forbidden'},403);const result=manageStaff(staff.data,actor);return json(result,'error'in result?409:200);}
  const admin=adminActionSchema.safeParse(raw);if(admin.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&!actorCanAction(actor,admin.data.action,'reference'in admin.data?admin.data.reference:undefined))return json({error:'forbidden'},403);const result=mutateAdmin(admin.data,actor);if('error'in result)return json(result,409);if(actor.role!=='owner'&&['status','paymentStatus'].includes(admin.data.action))return json({ok:true});return json(result);}
- const parsed=publicActionSchema.safeParse(raw);if(!parsed.success)return json({error:'invalid'},422);
+ const parsed=publicActionSchema.safeParse(raw);if(!parsed.success){const issues=action==='save'&&!admin.success?admin.error:parsed.error;return json({error:'invalid',issues:validationIssues(issues)},422);}
  const limit=parsed.data.action==='availability'?120:parsed.data.action==='track'?12:parsed.data.action==='quote'?60:10;
  if(!checkRateLimit('tarot-live:'+parsed.data.action+':'+key,limit).allowed)return json({error:'rateLimit'},429);
  const a=parsed.data;const accountId=('saveToAccount'in a&&a.saveToAccount||'redeemPoints'in a&&a.redeemPoints)?getCustomerActor(request.cookies.get(CUSTOMER_COOKIE)?.value)?.id:undefined;if(('saveToAccount'in a&&a.saveToAccount||'redeemPoints'in a&&a.redeemPoints)&&!accountId)return json({error:'unauthorized'},401);const result=mutatePublic(a,accountId);return json(result,'error'in result?result.error==='notFound'?404:result.error==='unauthorized'?401:409:200);
