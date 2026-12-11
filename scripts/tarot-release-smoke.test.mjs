@@ -14,15 +14,15 @@ test('HTTP smoke checks every route, never posts credentials or follows redirect
   const seen = [];
   const server = createServer((req, res) => {
     seen.push([req.method, req.url, req.headers.cookie, req.headers.authorization]);
-    if (req.url === '/ar/tarot-egypt/shop') {res.writeHead(302, {Location: '/unexpected'}).end(); return;}
-    if (req.url === '/en/tarot-egypt/contact') {res.writeHead(200, {'Content-Type':'application/json'}).end('{}'); return;}
-    if (req.url === '/en/tarot-egypt/terms') {res.writeHead(503).end(); return;}
+    if (req.url === '/ar/shop') {res.writeHead(302, {Location: '/unexpected'}).end(); return;}
+    if (req.url === '/en/contact') {res.writeHead(200, {'Content-Type':'application/json'}).end('{}'); return;}
+    if (req.url === '/en/terms') {res.writeHead(503).end(); return;}
     res.writeHead(200, {'Content-Type':req.url === '/sitemap.xml' ? 'application/xml' : 'text/html; charset=utf-8'}).end('fixture');
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const results = await smoke('http://127.0.0.1:' + server.address().port, {allowLoopback:true});
-    assert.deepEqual(results.filter(r => !r.ok).map(r => r.path), ['/ar/tarot-egypt/shop','/en/tarot-egypt/contact','/en/tarot-egypt/terms']);
+    assert.deepEqual(results.filter(r => !r.ok).map(r => r.path), ['/ar/shop','/en/contact','/en/terms']);
     assert.equal(results.length, checks.length);
     assert.equal(seen.length, checks.length);
     assert.ok(seen.every(([method,path,cookie,authorization]) => method === 'GET' && path !== '/unexpected' && !cookie && !authorization));
