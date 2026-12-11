@@ -31,6 +31,8 @@ export function actorCanReadFinance(actor:AdminActor){return !actor.customRole||
 export function actorCanAction(actor:AdminActor,action:string,reference?:string,status?:string){
  if(actor.role==='owner')return true;
  if(reference?.startsWith('TE-B-')&&action==='status')return actorCanCapability(actor,bookingStatusCapability(status));
+ if(reference?.startsWith('TE-O-')&&['shipmentRead','refundRead','refundRecord'].includes(action))return actorCanCapability(actor,action);
+ if(reference?.startsWith('TE-O-')&&action==='shipmentRecord')return actorCanCapability(actor,shipmentStatusCapability(status));
  if(actor.customRole)return !!reference?.startsWith('TE-O-')&&['status','orderDetails','orderNote','customerTag','paymentStatus'].includes(action)&&customRoleCan(actor.customRole,action);
  return staffCan(actor.role,action,reference,actor.permissions);
 }
@@ -39,3 +41,5 @@ export function actorCanCapability(actor:AdminActor|undefined,capability:string)
 export function reviewCapability(action:string,status?:string){return action==='reviewsModerateList'?'reviewsModerateList':status==='approved'?'reviewApprove':'reviewHide';}
 
 export function bookingStatusCapability(status?:string){return status==='confirmed'?'bookingConfirm':status==='completed'?'bookingComplete':status==='cancelled'?'bookingCancel':'';}
+
+export function shipmentStatusCapability(status?:string){return status==='dispatched'?'shipmentDispatch':status==='delivered'?'shipmentDeliver':status==='returned'?'shipmentReturn':'';}
