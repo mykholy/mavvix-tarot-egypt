@@ -26,7 +26,7 @@ export function pageSEO(c:LiveConfig,locale:Locale,path:string[]):Metadata{
  if(path.length>2||(path.length===2&&!p&&!a&&!collection&&!campaign)||(path.length===1&&!labels[path[0]]))return {title:c.brand[locale],robots:{index:false,follow:false}};
  const customTitle=path.length===1&&pageKeys.includes(path[0] as PageKey)?c.sitePresentation?.headings[path[0] as PageKey]?.[locale]:undefined;
  const title=(lunar?.title[locale]??campaign?.seoTitle[locale]??p?.name[locale]??a?.title[locale]??collection?.name[locale]??customTitle??labels[path[0]]?.[locale]??c.brand[locale])+(path.length?' | '+c.brand[locale]:'');
- const description=(lunar?.intro[locale]??campaign?.seoDescription[locale]??p?.description[locale]??a?.excerpt[locale]??c.intro[locale]).slice(0,160);
+ const description=(lunar?.intro[locale]??campaign?.seoDescription[locale]??p?.description[locale]??a?.excerpt[locale]??collection?.description?.[locale]??c.intro[locale]).slice(0,160);
  const origin=publicOrigin(),image=campaign?.hero??p?.image??a?.image??collection?.image??c.logo;
  const common:Metadata={title,description,robots:{index:campaign?campaign.indexable:true,follow:true}};
  if(!origin)return common;

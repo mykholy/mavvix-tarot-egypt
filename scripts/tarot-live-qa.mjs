@@ -5,6 +5,7 @@ import {adminPromiseAcceptance} from './tarot-admin-promise-acceptance.mjs';
 import {adminPromotionAcceptance} from './tarot-admin-promotion-acceptance.mjs';
 import {adminVariantAcceptance} from './tarot-admin-variant-acceptance.mjs';
 import {adminShippingAcceptance} from './tarot-admin-shipping-acceptance.mjs';
+import {clientCollectionsAcceptance} from './tarot-client-collections-acceptance.mjs';
 import {lunarZodiacAcceptance} from './tarot-lunar-zodiac-acceptance.mjs';
 import {adminShowcaseAcceptance} from './tarot-admin-showcase-acceptance.mjs';
 import {adminBookingAcceptance} from './tarot-admin-booking-acceptance.mjs';
@@ -134,6 +135,7 @@ try{
  await admin.getByRole('button',{name:'Remove campaign banner and use standard announcement',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});await page.reload();await page.getByText('QA standard announcement',{exact:true}).waitFor();const announcementAfter=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:announcementAfter.revision,config:{...announcementAfter.config,announcement:announcementBefore.config.announcement,announcementEnabled:announcementBefore.config.announcementEnabled,marketing:announcementBefore.config.marketing}});await admin.goto(a);pass('Admin announcement: popup-only retains standard banner, owner toggle, campaign takeover/removal, bilingual guest output and restore');
  await adminShowcaseAcceptance({admin,operator,browser,base,a,successful,assert,pass});
  await lunarZodiacAcceptance({admin,operator,browser,base,a,successful,assert,pass,output});
+ await clientCollectionsAcceptance({admin,operator,browser,base,a,successful,assert,pass});
  await adminShippingAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
  await adminVariantAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
  await adminPromotionAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
