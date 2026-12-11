@@ -14,5 +14,9 @@ Mark a gate only with evidence from the deployed release, not merely an open PR.
 - [ ] Record dependency advisories, remediation or documented acceptance, and production secret hygiene. Security CI alone is insufficient.
 - [ ] Obtain client sign-off on visuals and content; share URLs, administration walkthrough and support contacts.
 
+## Merchandising verification
+- [ ] Check Launch configuration review: real product images, sale pricing, published category relationships, session prices and empty catalog showcases. An on-request product may legitimately have no sale price; verify its display and contact flow.
+- [ ] Verify requested courses, exclusive offers, salts and sprays, and seasonal sections in both languages with approved content. A catalog showcase is not an LMS or course-delivery system; confirm the required fulfillment flow separately.
+
 ## Expanded scope / separate acceptance
 Sales assignment, staff performance, visitor conversion instrumentation, ad pixels, optional AI and notification providers can be phased after launch only if the client approves the revised scope. No external tracking or messaging without consent, configuration and applicable platform eligibility. Do not mark agreed functionality complete merely because this checklist exists.
