@@ -1,7 +1,7 @@
 import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
 import {nextShipmentStatuses,shipmentEventSchema,type ShipmentInput,type ShipmentEvent} from './shipment-model';
-import type {AdminActor} from './staff-model';
+import {actorCanCapability,shipmentStatusCapability,type AdminActor} from './staff-model';
 import {recordAudit} from './staff-store';
 
 export function ensureShipmentTables(d:DatabaseSync){
@@ -25,7 +25,7 @@ export function shipmentBlocksCancellation(d:DatabaseSync,reference:string){
 // Called inside the request transaction. This is evidence recorded by the owner,
 // not a courier integration and not a payment, stock or fulfilment mutation.
 export function recordShipment(d:DatabaseSync,reference:string,event:ShipmentInput,actor:AdminActor){
- if(actor.role!=='owner')return {error:'forbidden'};
+ if(!actorCanCapability(actor,shipmentStatusCapability(event.status)))return {error:'forbidden'};
  const row=d.prepare("SELECT status FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};
  const events=shipmentEvents(d,reference),existing=events.find(e=>e.status===event.status);
  if(existing){const {at,...stored}=existing;return JSON.stringify(stored)===JSON.stringify(event)?{events}:{error:'shipmentTransition'};}

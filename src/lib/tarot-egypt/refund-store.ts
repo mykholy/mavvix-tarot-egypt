@@ -1,6 +1,6 @@
 import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
-import type {AdminActor} from './staff-model';
+import {actorCanCapability,type AdminActor} from './staff-model';
 import {recordAudit} from './staff-store';
 import {shipmentEvents} from './shipment-store';
 import {reconcileLoyalty} from './loyalty-store';
@@ -23,7 +23,7 @@ export function refundView(d:DatabaseSync,reference:string):RefundView|{error:st
  return {total,eligible:!refund&&reason===null,reason,refund};
 }
 export function recordRefund(d:DatabaseSync,reference:string,amount:number,evidence:string,actor:AdminActor){
- if(actor.role!=='owner')return {error:'forbidden'};
+ if(!actorCanCapability(actor,'refundRecord'))return {error:'forbidden'};
  const view=refundView(d,reference);if('error'in view)return view;
  if(view.refund)return view.refund.amount===amount&&view.refund.evidence===evidence?view:{error:'refundConflict'};
  if(!view.eligible)return {error:'refundUnavailable'};
