@@ -27,8 +27,16 @@ export function staffOrders(d:DatabaseSync,actor:AdminActor,page=1,query=''){
  const records:LiveRecord[]=d.prepare('SELECT reference,kind,status,created_at,updated_at,payload FROM tarot_requests '+where+' ORDER BY created_at DESC,reference DESC LIMIT 30 OFFSET ?').all(...args,(current-1)*30).map(row=>{const p=JSON.parse(String(row.payload));return {reference:String(row.reference),kind:'order',status:row.status as OrderStatus,createdAt:String(row.created_at),updatedAt:String(row.updated_at),payload:actor.customRole?{subtotal:p.subtotal,shipping:p.shipping,total:p.total,discount:p.discount,items:p.items,...(actorCanReadCustomer(actor)?{customer:p.customer,address:p.address,delivery:p.delivery}:{}),...(actorCanReadFinance(actor)?{paymentMethod:p.paymentMethod,paymentStatus:p.paymentStatus,paymentVerifiedAt:p.paymentVerifiedAt,refundedAmount:p.refundedAmount}:{}),...(actorCanCapability(actor,'paymentProofRead')?{proofSubmitted:p.proofSubmitted===true}:{})}:finance?{subtotal:p.subtotal,shipping:p.shipping,total:p.total,paymentMethod:p.paymentMethod,paymentStatus:p.paymentStatus,paymentVerifiedAt:p.paymentVerifiedAt,refundedAmount:p.refundedAmount}:p};});
  return {records,page:current,pages,total};
 }
+export function staffBookings(d:DatabaseSync,actor:AdminActor,page=1,query=''){
+ if(!actorCanCapability(actor,'bookingRead'))return {error:'forbidden'};
+ const customer=actorCanCapability(actor,'bookingCustomerRead');
+ const where=customer?"WHERE kind='booking' AND (?='' OR instr(lower(reference),lower(?))>0 OR instr(lower(json_extract(payload,'$.customer.name')),lower(?))>0 OR instr(json_extract(payload,'$.customer.phone'),?)>0)":"WHERE kind='booking' AND (?='' OR instr(lower(reference),lower(?))>0)";
+ const args=customer?[query,query,query,query]:[query,query];const total=Number(d.prepare('SELECT count(*) n FROM tarot_requests '+where).get(...args)?.n),pages=Math.max(1,Math.ceil(total/30)),current=Math.min(page,pages);
+ const records:LiveRecord[]=d.prepare('SELECT reference,status,created_at,updated_at,payload FROM tarot_requests '+where+' ORDER BY created_at DESC,reference DESC LIMIT 30 OFFSET ?').all(...args,(current-1)*30).map(row=>{const p=JSON.parse(String(row.payload));return {reference:String(row.reference),kind:'booking',status:row.status as OrderStatus,createdAt:String(row.created_at),updatedAt:String(row.updated_at),payload:{name:p.name,date:p.date,slot:p.slot,duration:p.duration,price:p.price,...(customer?{customer:p.customer}:{})}}});return {records,page:current,pages,total};
+}
 export function staffAdmin(d:DatabaseSync,a:StaffAction,actor:AdminActor,ownerEmail:string){
  if(a.action==='staffRead')return staffOrders(d,actor,a.page,a.query);
+ if(a.action==='staffBookingRead')return staffBookings(d,actor,a.page,a.query);
  if(actor.role!=='owner')return {error:'forbidden'};
  if(a.action==='staffRoleList'||a.action==='staffRoleCreate'||a.action==='staffRoleUpdate'||a.action==='staffRoleDelete'||a.action==='staffRoleAssign')return manageCustomRoles(d,a,actor,(action,target)=>recordAudit(d,actor,action,target));
  if(a.action==='staffList')return {accounts:d.prepare('SELECT id,email,name,role,active,created_at,updated_at FROM tarot_staff ORDER BY created_at DESC').all().map(row=>account(d,row))};

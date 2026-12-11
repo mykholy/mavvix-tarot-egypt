@@ -13,6 +13,7 @@ export type StaffAccount={id:string;email:string;name:string;role:StaffRole;perm
 const name=z.string().trim().min(2).max(100),email=z.email().max(160).transform(v=>v.toLowerCase()),password=z.string().min(16).max(128);
 export const staffActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('staffRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
+ z.object({action:z.literal('staffBookingRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
  z.object({action:z.literal('staffList')}).strict(),
  z.object({action:z.literal('staffCreate'),name,email,password,role:staffRoleSchema,permissions:permissions.optional()}).strict(),
  z.object({action:z.literal('staffUpdate'),id:z.uuid(),name:name.optional(),role:staffRoleSchema.optional(),active:z.boolean().optional(),password:password.optional(),permissions:permissions.nullable().optional()}).strict(),
@@ -27,11 +28,14 @@ export function staffCan(role:StaffRole,action:string,reference?:string,permissi
 export function actorCanReadOrders(actor:AdminActor){return actor.role==='owner'||!actor.customRole||customRoleCan(actor.customRole,'orderRead');}
 export function actorCanReadCustomer(actor:AdminActor){return actor.role==='owner'||(actor.customRole?customRoleCan(actor.customRole,'customerRead'):actor.role!=='finance');}
 export function actorCanReadFinance(actor:AdminActor){return !actor.customRole||customRoleCan(actor.customRole,'financeRead');}
-export function actorCanAction(actor:AdminActor,action:string,reference?:string){
+export function actorCanAction(actor:AdminActor,action:string,reference?:string,status?:string){
  if(actor.role==='owner')return true;
+ if(reference?.startsWith('TE-B-')&&action==='status')return actorCanCapability(actor,bookingStatusCapability(status));
  if(actor.customRole)return !!reference?.startsWith('TE-O-')&&['status','orderDetails','orderNote','customerTag','paymentStatus'].includes(action)&&customRoleCan(actor.customRole,action);
  return staffCan(actor.role,action,reference,actor.permissions);
 }
 
 export function actorCanCapability(actor:AdminActor|undefined,capability:string){return !!actor&&(actor.role==='owner'||!!actor.customRole&&customRoleCan(actor.customRole,capability));}
 export function reviewCapability(action:string,status?:string){return action==='reviewsModerateList'?'reviewsModerateList':status==='approved'?'reviewApprove':'reviewHide';}
+
+export function bookingStatusCapability(status?:string){return status==='confirmed'?'bookingConfirm':status==='completed'?'bookingComplete':status==='cancelled'?'bookingCancel':'';}
