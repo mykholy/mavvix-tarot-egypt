@@ -19,14 +19,16 @@
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.1",
+    "country-flag-icons": "1.6.20",
     "dotenv": "^16.4.7",
     "lucide-react": "^0.475.0",
     "next": "16.4.6",
+    "quill": "2.0.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-select": "5.10.2",
     "tailwind-merge": "^2.6.0",
-    "zod": "4.6.7",
-    "quill": "2.0.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
