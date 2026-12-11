@@ -1,4 +1,6 @@
+import {fullReleaseAudit} from './tarot-full-release-audit.mjs';
 export async function adminBookingAcceptance({admin,operator,browser,base,a,p,successful,assert,pass}){
+ await fullReleaseAudit({admin,browser,base,a,assert,pass});
  const before=await successful(operator,{action:'read'}),service=before.config.services.find(x=>x.visible),guest=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),page=await guest.newPage();await page.setViewportSize({width:390,height:900});
  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),part=type=>parts.find(x=>x.type===type).value,today=part('year')+'-'+part('month')+'-'+part('day'),plus=n=>new Date(Date.parse(today+'T00:00:00Z')+n*86400000).toISOString().slice(0,10),date=plus(1),far=plus(3);
  const save=async()=>{await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});};
