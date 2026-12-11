@@ -68,7 +68,7 @@ export function LiveStorefront({locale,initial,path,customerSignedIn=false,aiEna
  case 'tools':return <section key={section.id} className={wrap}>{heading}{image}<InteractiveTools {...{locale,base,config}}/>{action('guide',t('دليل الأبراج الاثني عشر','Explore all 12 zodiac signs'))}</section>;
  case 'social':return <section key={section.id} className={wrap}>{heading}{image}<SocialLinks config={config}/>{action()}</section>;
  case 'faq':return <section key={section.id} className={wrap}>{heading}{image}<FAQ locale={locale} config={config} compact/>{action('faq',t('كل الأسئلة الشائعة','All frequently asked questions'))}</section>;
- case 'promise':return <section key={section.id} className={wrap}>{heading}{image}<ServiceStrip locale={locale} base={base}/>{action()}</section>;
+ case 'promise':if(config.servicePromises?.every(x=>!x.visible))return null;return <section key={section.id} className={wrap}>{heading}{image}<ServiceStrip locale={locale} base={base} config={config}/>{action()}</section>;
  case 'gift-occasions':return <section key={section.id} className={wrap}>{heading}{image}<GiftOccasions {...{locale,base,config}}/>{action()}</section>;
  case 'journal':return <section key={section.id} className={wrap}>{heading}{image}<ArticleGrid {...{locale,base,config}} compact/>{action('journal',t('كل المقالات','All articles'))}</section>;
  case 'contact':return <section key={section.id} className={wrap}>{heading}<ContactPanel locale={locale} config={config} image={section.image}/>{action()}</section>;
