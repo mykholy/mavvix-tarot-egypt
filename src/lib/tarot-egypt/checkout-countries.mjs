@@ -15,3 +15,6 @@ export function internationalPhone(input,code){
  const national=['EG','SA','AE','GB','FR','DE','JO','IQ','MA','DZ','TR','AU','NZ','IN','PK','BD'].includes(code)?value.replace(/^0/,''):value;
  return prefix+national;
 }
+
+export function allowedCheckoutCountries(config){return config.shippingZones?.enabled||config.shippingEnabled?['EG']:config.checkoutCountries??countryCodes;}
+export function checkoutCountryAllowed(config,value){return allowedCheckoutCountries(config).some(code=>[code,countryName(code,'en'),countryName(code,'ar')].includes(value));}

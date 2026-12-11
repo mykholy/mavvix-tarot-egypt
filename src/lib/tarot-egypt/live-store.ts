@@ -1,3 +1,4 @@
+import {checkoutCountryAllowed} from './checkout-countries.mjs';
 import {orderFunnel} from './order-funnel-store';
 import {promotionPerformance} from './promotion-performance-store';
 import {customerDirectory} from './customer-directory-store';
@@ -154,7 +155,7 @@ export function mutatePublic(a:PublicAction,accountId?:string){
  if(a.action==='checkout'){
   const paymentMethod=a.paymentMethod??'confirm';if((paymentMethod==='whatsapp'&&!c.payment?.whatsapp)||(paymentMethod==='instapay'&&!c.payment?.instapay))return {error:'paymentUnavailable'};
   const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const lines=prepared.lines!;
-  if(c.shippingZones?.enabled&&(!['Egypt','مصر'].includes(a.address.country)||!a.expected))return {error:'shippingUnavailable'};
+  if(!checkoutCountryAllowed(c,a.address.country)||c.shippingZones?.enabled&&(!['Egypt','مصر'].includes(a.address.country)||!a.expected))return {error:'shippingUnavailable'};
   const quote=quoteCart(d,c,lines,a.coupon,a.address.governorate,a.redeemPoints,accountId);if('error'in quote)return quote;
   if(a.expected&&(a.expected.subtotal!==quote.subtotal||a.expected.discount!==quote.discount||a.expected.shipping!==quote.shipping))return {error:'priceChanged'};
   if(a.redeemPoints&&quote.total===null)return {error:'rewardUnavailable'};if(c.shippingZones?.enabled&&!quote.delivery)return {error:'shippingUnavailable'};
