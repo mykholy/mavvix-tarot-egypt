@@ -1,0 +1,2 @@
+# Granular operations access
+Custom roles now independently grant review queue read, approve, hide; saved bag list, consented contact data, mark contacted, remove, purge; payment evidence read (requires order and finance read). Both route and service checks enforce permissions. Existing presets remain unchanged. Owner-only global config and role assignment remain protected. Scope is deliberately incremental: catalog, content, booking and settings CRUD delegation require scoped APIs, field projections and independent mutation checks before exposing them to staff.

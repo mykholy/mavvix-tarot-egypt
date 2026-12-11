@@ -32,3 +32,6 @@ export function actorCanAction(actor:AdminActor,action:string,reference?:string)
  if(actor.customRole)return !!reference?.startsWith('TE-O-')&&['status','orderDetails','orderNote','customerTag','paymentStatus'].includes(action)&&customRoleCan(actor.customRole,action);
  return staffCan(actor.role,action,reference,actor.permissions);
 }
+
+export function actorCanCapability(actor:AdminActor|undefined,capability:string){return !!actor&&(actor.role==='owner'||!!actor.customRole&&customRoleCan(actor.customRole,capability));}
+export function reviewCapability(action:string,status?:string){return action==='reviewsModerateList'?'reviewsModerateList':status==='approved'?'reviewApprove':'reviewHide';}
