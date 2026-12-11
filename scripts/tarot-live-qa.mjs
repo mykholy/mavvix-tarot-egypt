@@ -9,6 +9,7 @@ import {checkoutCountryAcceptance} from './tarot-checkout-country-acceptance.mjs
 import {adminInlineValidationAcceptance} from './tarot-admin-inline-validation-acceptance.mjs';
 import {clientCollectionsAcceptance} from './tarot-client-collections-acceptance.mjs';
 import {scopedCatalogAcceptance} from './tarot-scoped-catalog-acceptance.mjs';
+import {bookingPermissionsAcceptance} from './tarot-booking-permissions-acceptance.mjs';
 import {granularOperationsAcceptance} from './tarot-granular-operations-acceptance.mjs';
 import {paymentProofAcceptance} from './tarot-payment-proof-acceptance.mjs';
 import {lunarZodiacAcceptance} from './tarot-lunar-zodiac-acceptance.mjs';
@@ -479,4 +480,5 @@ try{
  await paymentProofAcceptance({operator:restart,visitor,browser,base,successful,api,assert,pass,readFileSync,randomUUID,output});
  await granularOperationsAcceptance({operator:restart,browser,base,successful,api,assert,pass,randomUUID});
  await scopedCatalogAcceptance({operator:restart,browser,base,successful,api,assert,pass,randomUUID});
+ await bookingPermissionsAcceptance({operator:restart,browser,base,successful,api,assert,pass,randomUUID,bookingRef});
 }finally{gateway.close();writeFileSync(join(output,'report.json'),JSON.stringify({checks,serverLog:log},null,2));await browser?.close();if(server&&!server.killed)await new Promise(res=>{server.once('exit',res);server.kill()});for(const suffix of ['','-wal','-shm'])rmSync(db+suffix,{force:true});}

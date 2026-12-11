@@ -30,7 +30,7 @@ import {initialConfig,configSchema,publicConfig,allowedSlots,minutes,cairoNow,va
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
-import {actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
+import {actorCanAction,actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
 import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
 export const ADMIN_COOKIE='tarot_egypt_admin';
@@ -114,7 +114,7 @@ export function adminActor(token:string|undefined):AdminActor|null{const s=secre
 export function adminValid(token:string|undefined){return adminActor(token)?.role==='owner';}
 export function adminLogin(email:string,password:string){const s=secret();if(!s)return null;const normalized=email.trim().toLowerCase();if(normalized!==s.email)return transaction(d=>staffLogin(d,normalized,password));if(!equal(s.password,password))return null;return transaction(d=>{d.prepare('DELETE FROM tarot_admin_sessions WHERE expires_at<=?').run(Date.now());const token=randomBytes(32).toString('hex');d.prepare('INSERT INTO tarot_admin_sessions VALUES(?,?,?)').run(hash(token),hash(s.email+'\0'+s.password),Date.now()+8*3600000);return token;});}
 export function adminLogout(token:string|undefined){if(token&&/^[a-f0-9]{64}$/.test(token))transaction(d=>{d.prepare('DELETE FROM tarot_admin_sessions WHERE token_hash=?').run(hash(token));staffLogout(d,token);});}
-export function manageStaff(a:StaffAction,actor:AdminActor){const s=secret();if(!s)return {error:'unauthorized'};return !['staffRead','staffList','staffAudit','staffRoleList'].includes(a.action)?transaction(d=>staffAdmin(d,a,actor,s.email)):staffAdmin(db(),a,actor,s.email);}
+export function manageStaff(a:StaffAction,actor:AdminActor){const s=secret();if(!s)return {error:'unauthorized'};return !['staffRead','staffBookingRead','staffList','staffAudit','staffRoleList'].includes(a.action)?transaction(d=>staffAdmin(d,a,actor,s.email)):staffAdmin(db(),a,actor,s.email);}
 function reserved(d:DatabaseSync,date:string){return d.prepare("SELECT payload FROM tarot_requests WHERE kind='booking' AND status!='cancelled' AND json_extract(payload,'$.date')=?").all(date).map(x=>{const p=JSON.parse(String(x.payload));return {start:minutes(p.slot),end:minutes(p.slot)+p.duration};});}
 function images(c:LiveConfig){return [c.logo,c.adPixels?.image,...(c.lunarZodiac?.signs??[]).map(x=>x.image),...(c.giftCards??[]).map(x=>x.image),...marketingImages(c.marketing),...(c.campaigns??[]).flatMap(campaignImages),...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.flatMap(x=>[x.image,...richImages(x.richDescription),...wysiwygImages(x.wysiwygDescription),...(x.details?.gallery??[]),...(x.variations?.items??[]).map(v=>v.image)]),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).flatMap(x=>[x.image,...richImages(x.richBody),...wysiwygImages(x.wysiwygBody)]),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
 export function storeMedia(bytes:Uint8Array,actor:AdminActor){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}restoreReferencedMedia(d,[id],actor,'mediaRestoreUpload');return id;});}
@@ -225,6 +225,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
 }
 
 export function mutateAdmin(a:AdminAction,actor?:AdminActor){
+ if(actor?.role!=='owner'&&a.action==='status'&&(!actor||!actorCanAction(actor,a.action,a.reference,a.status)))return {error:'forbidden'};
  if(a.action==='ownerBulkPreview'||a.action==='ownerBulkApply'){
   if(actor?.role!=='owner')return {error:'forbidden'};
   if(a.action==='ownerBulkPreview')return bulkOrderPreview(db(),a);
@@ -265,7 +266,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  const now=new Date().toISOString();d.prepare('UPDATE tarot_requests SET status=?,updated_at=? WHERE reference=?').run(a.status,now,a.reference);
  d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(a.reference,a.status,now);reconcileLoyalty(d,a.reference,now);recordAudit(d,actor,'status:'+a.status,a.reference);return {ok:true};
  });
- return 'error'in result?result:getAdmin();
+ return 'error'in result?result:actor?.role==='owner'?getAdmin():{ok:true};
 }
 
 function cairoMidnight(date:string){
