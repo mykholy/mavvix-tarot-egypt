@@ -30,7 +30,7 @@ jobs:
       - run: npm run test:db
       - run: npm run test:backup
       - run: bash -n scripts/forge-deploy.sh
-      - run: node --test scripts/tarot-release-smoke.test.mjs scripts/tarot-launch-readiness.test.mjs scripts/tarot-lunar-calendar.test.mjs
+      - run: node --test scripts/tarot-release-smoke.test.mjs scripts/tarot-launch-readiness.test.mjs scripts/tarot-lunar-calendar.test.mjs scripts/tarot-checkout-countries.test.mjs
       - run: npm install --prefix /tmp/tarot-qa --no-save --no-package-lock playwright@1.58.2
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4

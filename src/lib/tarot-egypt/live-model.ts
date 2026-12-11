@@ -120,7 +120,7 @@ export const initialConfig:LiveConfig={zodiac:initialZodiac,
 export const normalizePhone=(s:string)=>s.replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[+\s()-]/g,'').replace(/^0020/,'20').replace(/^01(\d{9})$/,'201$1');
 const phone=z.string().max(32).transform(normalizePhone).pipe(z.string().regex(/^\d{8,15}$/));
 const contact=z.object({name:z.string().trim().min(2).max(120),phone,email:z.email().max(160).or(z.literal('')),notes:z.string().trim().max(1500),consent:z.literal(true)}).strict();
-const address=z.object({country:z.string().trim().min(2).max(80),governorate:z.string().trim().min(2).max(100),city:z.string().trim().min(2).max(100),street:z.string().trim().min(3).max(180),building:z.string().trim().min(1).max(60),floor:z.string().trim().max(40),apartment:z.string().trim().max(40),landmark:z.string().trim().max(200)}).strict();
+const address=z.object({country:z.string().trim().min(2).max(80),governorate:z.string().trim().min(2).max(100),city:z.string().trim().min(2).max(100),street:z.string().trim().min(3).max(180),building:z.string().trim().max(60),floor:z.string().trim().max(40),apartment:z.string().trim().max(40),landmark:z.string().trim().max(200)}).strict();
 export const cartItems=z.array(z.object({id:slug,variantId:slug.optional(),quantity:z.number().int().min(1).max(50)}).strict()).min(1).max(50).refine(v=>unique(v.map(x=>x.id+':'+(x.variantId??''))));
 export const publicActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('quote'),redeemPoints:z.number().int().min(1).max(1000000).optional(),items:cartItems,governorate:z.string().max(60).optional(),coupon:couponSchema.optional()}).strict(),
