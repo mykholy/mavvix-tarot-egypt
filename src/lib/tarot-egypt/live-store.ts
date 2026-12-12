@@ -200,7 +200,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
   const {revision,config}=read(),q=(a.query??'').toLowerCase();
-  const rows=(a.action==='catalogProductRead'?config.products:config.categories).filter(p=>!q||[p.id,p.name.ar,p.name.en,...('sku'in p&&typeof p.sku==='string'?[p.sku]:[]),...('variations'in p&&p.variations?p.variations.items.map(v=>v.sku):[])].some(v=>v.toLowerCase().includes(q)));
+  const matches=(values:string[])=>!q||values.some(v=>v.toLowerCase().includes(q));const rows=a.action==='catalogProductRead'?config.products.filter(p=>matches([p.id,p.name.ar,p.name.en,...(p.sku?[p.sku]:[]),...(p.variations?.items.map(v=>v.sku)??[])])):config.categories.filter(c=>matches([c.id,c.name.ar,c.name.en]));
   const total=rows.length,pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
   return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible}))}:{})};
  }
