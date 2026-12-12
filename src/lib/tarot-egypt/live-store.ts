@@ -214,10 +214,18 @@ export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible})=>({id,title,excerpt,category,visible}))};}
  if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
-  const config=structuredClone(current.config),existing=config.faq.find(x=>x.id===a.id);
+  const config=structuredClone(current.config);
+  if(a.action==='contentArticleEdit'||a.action==='contentArticlePublish'){
+   const article=config.articles?.find(x=>x.id===a.id);if(!article)return {error:'notFound'};
+   if(a.action==='contentArticleEdit')Object.assign(article,a.copy);else article.visible=a.visible;
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.id);return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  const existing=config.faq.find(x=>x.id===a.id);
   if(a.action==='contentFaqCreate'){if(existing)return {error:'duplicate'};config.faq.push({id:a.id,...a.copy});}
   else if(a.action==='contentFaqEdit'){if(!existing)return {error:'notFound'};Object.assign(existing,a.copy);}
   else {if(!existing)return {error:'notFound'};config.faq=config.faq.filter(x=>x.id!==a.id);}
