@@ -33,6 +33,7 @@ import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAud
 import {actorCanAction,actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
 import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
+import {fillMissingProductSkus} from './product-identifiers';
 export const ADMIN_COOKIE='tarot_egypt_admin';
 export const liveEnabled=()=>process.env.MAVVIX_TAROT_LIVE!=='disabled';
 const hash=(v:string|Uint8Array)=>createHash('sha256').update(v).digest('hex');
@@ -117,7 +118,7 @@ export function adminLogout(token:string|undefined){if(token&&/^[a-f0-9]{64}$/.t
 export function manageStaff(a:StaffAction,actor:AdminActor){const s=secret();if(!s)return {error:'unauthorized'};return !['staffRead','staffBookingRead','staffList','staffAudit','staffRoleList'].includes(a.action)?transaction(d=>staffAdmin(d,a,actor,s.email)):staffAdmin(db(),a,actor,s.email);}
 function reserved(d:DatabaseSync,date:string){return d.prepare("SELECT payload FROM tarot_requests WHERE kind='booking' AND status!='cancelled' AND json_extract(payload,'$.date')=?").all(date).map(x=>{const p=JSON.parse(String(x.payload));return {start:minutes(p.slot),end:minutes(p.slot)+p.duration};});}
 function images(c:LiveConfig){return [c.logo,c.adPixels?.image,...(c.lunarZodiac?.signs??[]).map(x=>x.image),...(c.giftCards??[]).map(x=>x.image),...marketingImages(c.marketing),...(c.campaigns??[]).flatMap(campaignImages),...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.flatMap(x=>[x.image,...richImages(x.richDescription),...wysiwygImages(x.wysiwygDescription),...(x.details?.gallery??[]),...(x.variations?.items??[]).map(v=>v.image)]),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).flatMap(x=>[x.image,...richImages(x.richBody),...wysiwygImages(x.wysiwygBody)]),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
-export function storeMedia(bytes:Uint8Array,actor:AdminActor){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}restoreReferencedMedia(d,[id],actor,'mediaRestoreUpload');return id;});}
+export function storeMedia(bytes:Uint8Array,actor:AdminActor){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}if(actorCanCapability(actor,'mediaRestore'))restoreReferencedMedia(d,[id],actor,'mediaRestoreUpload');return id;});}
 export function manageMedia(a:MediaAction,actor:AdminActor){return transaction(d=>organizeMedia(d,a,actor,new Set(images(read(d).config))));}
 export function listMedia(page:number,folder='all',query=''):MediaListing{
  const d=db(),used=new Set(images(read(d).config));
@@ -207,7 +208,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config),p=config.products.find(x=>x.id===a.id),c=config.categories.find(x=>x.id===a.id);
   switch(a.action){
-   case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};config.products.push({id:a.id,...a.copy,image:null,price:null,stock:0,visible:false,featured:false,requestOnly:false});break;
+   case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};{const created={id:a.id,...a.copy,image:null,price:null,stock:0,visible:false,featured:false,requestOnly:false};const withSku=fillMissingProductSkus([...config.products,created]).at(-1)!;config.products.push(withSku);}break;
    case 'catalogProductEdit':if(!p)return {error:'notFound'};Object.assign(p,a.copy);break;
    case 'catalogProductPrice':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.price=a.price;break;
    case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
