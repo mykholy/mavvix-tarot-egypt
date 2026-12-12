@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {categorySchema,productSchema} from './live-model';
+import {categorySchema,productSchema,variantSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=productSchema.shape.id;
 const productCopy=productSchema.pick({name:true,description:true,category:true}).strict();
 const categoryCopy=categorySchema.pick({name:true,description:true}).strict();
@@ -10,6 +10,9 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogProductEdit'),revision,id,copy:productCopy}).strict(),
  z.object({action:z.literal('catalogProductPrice'),revision,id,price:productSchema.shape.price}).strict(),
  z.object({action:z.literal('catalogProductStock'),revision,id,stock:productSchema.shape.stock}).strict(),
+ z.object({action:z.literal('catalogProductVariantPrice'),revision,id,variantId:variantSchema.shape.id,price:variantSchema.shape.price}).strict(),
+ z.object({action:z.literal('catalogProductVariantStock'),revision,id,variantId:variantSchema.shape.id,stock:variantSchema.shape.stock}).strict(),
+ z.object({action:z.literal('catalogProductVariantPublish'),revision,id,variantId:variantSchema.shape.id,visible:z.boolean()}).strict(),
  z.object({action:z.literal('catalogProductPublish'),revision,id,visible:z.boolean()}).strict(),
  z.object({action:z.literal('catalogProductDelete'),revision,id}).strict(),
  z.object({action:z.literal('catalogCategoryCreate'),revision,id,copy:categoryCopy}).strict(),

@@ -31,8 +31,10 @@ import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
 import {actorCanAction,actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
+import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
+import {fillMissingProductSkus} from './product-identifiers';
 export const ADMIN_COOKIE='tarot_egypt_admin';
 export const liveEnabled=()=>process.env.MAVVIX_TAROT_LIVE!=='disabled';
 const hash=(v:string|Uint8Array)=>createHash('sha256').update(v).digest('hex');
@@ -117,7 +119,7 @@ export function adminLogout(token:string|undefined){if(token&&/^[a-f0-9]{64}$/.t
 export function manageStaff(a:StaffAction,actor:AdminActor){const s=secret();if(!s)return {error:'unauthorized'};return !['staffRead','staffBookingRead','staffList','staffAudit','staffRoleList'].includes(a.action)?transaction(d=>staffAdmin(d,a,actor,s.email)):staffAdmin(db(),a,actor,s.email);}
 function reserved(d:DatabaseSync,date:string){return d.prepare("SELECT payload FROM tarot_requests WHERE kind='booking' AND status!='cancelled' AND json_extract(payload,'$.date')=?").all(date).map(x=>{const p=JSON.parse(String(x.payload));return {start:minutes(p.slot),end:minutes(p.slot)+p.duration};});}
 function images(c:LiveConfig){return [c.logo,c.adPixels?.image,...(c.lunarZodiac?.signs??[]).map(x=>x.image),...(c.giftCards??[]).map(x=>x.image),...marketingImages(c.marketing),...(c.campaigns??[]).flatMap(campaignImages),...c.slides.map(x=>x.image),...c.categories.map(x=>x.image),...c.products.flatMap(x=>[x.image,...richImages(x.richDescription),...wysiwygImages(x.wysiwygDescription),...(x.details?.gallery??[]),...(x.variations?.items??[]).map(v=>v.image)]),...c.services.map(x=>x.image),...c.blocks.map(x=>x.image),...(c.articles??[]).flatMap(x=>[x.image,...richImages(x.richBody),...wysiwygImages(x.wysiwygBody)]),...(c.zodiac??[]).map(x=>x.image)].filter((x):x is string=>!!x);}
-export function storeMedia(bytes:Uint8Array,actor:AdminActor){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}restoreReferencedMedia(d,[id],actor,'mediaRestoreUpload');return id;});}
+export function storeMedia(bytes:Uint8Array,actor:AdminActor){return transaction(d=>{const id=hash(bytes);if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)){const size=Number(d.prepare('SELECT coalesce(sum(length(bytes)),0) AS n FROM tarot_media').get()?.n);if(size+bytes.byteLength>500*1024*1024)return null;d.prepare('INSERT INTO tarot_media VALUES(?,?,?)').run(id,bytes,new Date().toISOString());}if(actorCanCapability(actor,'mediaRestore'))restoreReferencedMedia(d,[id],actor,'mediaRestoreUpload');return id;});}
 export function manageMedia(a:MediaAction,actor:AdminActor){return transaction(d=>organizeMedia(d,a,actor,new Set(images(read(d).config))));}
 export function listMedia(page:number,folder='all',query=''):MediaListing{
  const d=db(),used=new Set(images(read(d).config));
@@ -195,11 +197,26 @@ function saveConfig(d:DatabaseSync,current:{revision:number;config:LiveConfig},r
   if(pixels&&previous){const copyChanged=JSON.stringify([pixels.heading,pixels.description,pixels.cta,pixels.image??null,config.brand])!==JSON.stringify([previous.heading,previous.description,previous.cta,previous.image??null,current.config.brand]);for(const key of ['meta','tiktok','snap'] as const){if(previous[key].approved&&(copyChanged||pixels[key].id!==previous[key].id)){pixels[key].approved=false;pixels[key].enabled=false;}}}
   restoreReferencedMedia(d,images(config),actor);write(d,current.revision,config);recordAudit(d,actor,auditAction,auditTarget);return {ok:true};
 }
+export function manageScopedContent(a:ContentAction,actor:AdminActor){
+ if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
+ return transaction(d=>{
+  const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
+  const config=structuredClone(current.config),existing=config.faq.find(x=>x.id===a.id);
+  if(a.action==='contentFaqCreate'){if(existing)return {error:'duplicate'};config.faq.push({id:a.id,...a.copy});}
+  else if(a.action==='contentFaqEdit'){if(!existing)return {error:'notFound'};Object.assign(existing,a.copy);}
+  else {if(!existing)return {error:'notFound'};config.faq=config.faq.filter(x=>x.id!==a.id);}
+  const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.id);
+  return 'error'in result?result:{ok:true,revision:current.revision+1};
+ });
+}
+
 export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
   const {revision,config}=read(),q=(a.query??'').toLowerCase();
-  const rows=(a.action==='catalogProductRead'?config.products:config.categories).filter(p=>!q||[p.id,p.name.ar,p.name.en].some(v=>v.toLowerCase().includes(q)));
+  const matches=(values:string[])=>!q||values.some(v=>v.toLowerCase().includes(q));const rows=a.action==='catalogProductRead'?config.products.filter(p=>matches([p.id,p.name.ar,p.name.en,...(p.sku?[p.sku]:[]),...(p.variations?.items.map(v=>v.sku)??[])])):config.categories.filter(c=>matches([c.id,c.name.ar,c.name.en]));
   const total=rows.length,pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
   return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible}))}:{})};
  }
@@ -207,10 +224,14 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config),p=config.products.find(x=>x.id===a.id),c=config.categories.find(x=>x.id===a.id);
   switch(a.action){
-   case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};config.products.push({id:a.id,...a.copy,image:null,price:null,stock:0,visible:false,featured:false,requestOnly:false});break;
+   case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};{const created={id:a.id,...a.copy,image:null,price:null,stock:0,visible:false,featured:false,requestOnly:false};const withSku=fillMissingProductSkus([...config.products,created]).at(-1)!;config.products.push(withSku);}break;
    case 'catalogProductEdit':if(!p)return {error:'notFound'};Object.assign(p,a.copy);break;
    case 'catalogProductPrice':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.price=a.price;break;
    case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
+   case 'catalogProductVariantPrice':case 'catalogProductVariantStock':case 'catalogProductVariantPublish':{
+    const variant=p?.variations?.items.find(v=>v.id===a.variantId);if(!variant)return {error:'notFound'};
+    if(a.action==='catalogProductVariantPrice')variant.price=a.price;else if(a.action==='catalogProductVariantStock')variant.stock=a.stock;else variant.visible=a.visible;break;
+   }
    case 'catalogProductPublish':if(!p)return {error:'notFound'};p.visible=a.visible;break;
    case 'catalogProductDelete':if(!p)return {error:'notFound'};if(p.visible)return {error:'hideBeforeDelete'};config.products=config.products.filter(x=>x.id!==a.id);break;
    case 'catalogCategoryCreate':if(c)return {error:'duplicateCategory'};config.categories.push({id:a.id,...a.copy,image:null,visible:false});break;
@@ -219,7 +240,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    case 'catalogCategoryDelete':if(!c)return {error:'notFound'};if(c.visible)return {error:'hideBeforeDelete'};config.categories=config.categories.filter(x=>x.id!==a.id);break;
   }
   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
-  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.id);
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'variantId'in a?a.id+'/'+a.variantId:a.id);
   return 'error'in result?result:{ok:true,revision:current.revision+1};
  });
 }
