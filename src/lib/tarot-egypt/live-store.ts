@@ -33,6 +33,7 @@ import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAud
 import {actorCanAction,actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
 import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
+import {fillMissingProductSkus} from './product-identifiers';
 export const ADMIN_COOKIE='tarot_egypt_admin';
 export const liveEnabled=()=>process.env.MAVVIX_TAROT_LIVE!=='disabled';
 const hash=(v:string|Uint8Array)=>createHash('sha256').update(v).digest('hex');
@@ -207,7 +208,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config),p=config.products.find(x=>x.id===a.id),c=config.categories.find(x=>x.id===a.id);
   switch(a.action){
-   case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};config.products.push({id:a.id,...a.copy,image:null,price:null,stock:0,visible:false,featured:false,requestOnly:false});break;
+   case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};{const created={id:a.id,...a.copy,image:null,price:null,stock:0,visible:false,featured:false,requestOnly:false};const withSku=fillMissingProductSkus([...config.products,created]).at(-1)!;config.products.push(withSku);}break;
    case 'catalogProductEdit':if(!p)return {error:'notFound'};Object.assign(p,a.copy);break;
    case 'catalogProductPrice':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.price=a.price;break;
    case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
