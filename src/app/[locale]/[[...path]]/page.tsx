@@ -11,7 +11,7 @@ import type {Metadata,Viewport} from 'next';
 import {pageSEO,productStructuredData} from '@/lib/tarot-egypt/catalog-seo';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
-type Props={params:Promise<{locale:string;path?:string[]}>};
+type Props={params:Promise<{locale:string;path?:string[]}>;searchParams:Promise<{section?:string|string[]}>};
 export async function generateViewport({params}:Props):Promise<Viewport>{const {locale}=await params;return {themeColor:liveEnabled()&&(locale==='ar'||locale==='en')?getPublic().primary:'#160F24',width:'device-width',initialScale:1,maximumScale:5};}
 export async function generateMetadata({params}:Props):Promise<Metadata>{
  const {locale,path=[]}=await params;if(!liveEnabled()||(locale!=='ar'&&locale!=='en'))return {robots:{index:false,follow:false}};
@@ -19,9 +19,9 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
  if(path[0]==='admin'||path[0]==='track'||path[0]==='account')return {title:c.brand[locale],robots:{index:false,follow:false}};
  const version=c.logo??'default';return {...pageSEO(c,locale,path),manifest:'/'+locale+'/tarot-egypt-manifest',icons:{icon:[{url:'/brand-icon/48?v='+version,type:'image/png',sizes:'48x48'}],apple:[{url:'/brand-icon/180?v='+version,type:'image/png',sizes:'180x180'}]},appleWebApp:{capable:true,title:c.brand[locale],statusBarStyle:'default'}};
 }
-export default async function Page({params}:Props){
+export default async function Page({params,searchParams}:Props){
  const {locale,path=[]}=await params;if(!liveEnabled()||(locale!=='ar'&&locale!=='en'))notFound();
- if(path.length===1&&path[0]==='admin'){const token=(await cookies()).get(ADMIN_COOKIE)?.value;const actor=adminActor(token);if(actor?.role==='owner')return <LiveAdmin locale={locale} initial={getAdmin()}/>;const identity=getPublic();return !actor?<AdminLogin locale={locale} brand={identity.brand[locale]} logo={identity.logo}/>:<StaffWorkspace locale={locale} actor={actor} brand={identity.brand[locale]}/>;}
+ if(path.length===1&&path[0]==='admin'){const token=(await cookies()).get(ADMIN_COOKIE)?.value;const actor=adminActor(token);if(actor?.role==='owner'){const {section}=await searchParams;return <LiveAdmin locale={locale} initial={getAdmin()} initialTab={typeof section==='string'?section:undefined}/>;}const identity=getPublic();return !actor?<AdminLogin locale={locale} brand={identity.brand[locale]} logo={identity.logo}/>:<StaffWorkspace locale={locale} actor={actor} brand={identity.brand[locale]}/>;}
  const config=getPublic();
  if(path[0]==='arabic-lunar-zodiac'&&!lunarSettings(config.lunarZodiac).enabled)notFound();
  if(path.length>2||(path.length===1&&!['arabic-lunar-zodiac','shop','sessions','about','guide','track','privacy','terms','gifts','journal','faq','contact','account'].includes(path[0]))||(path.length===2&&!(path[0]==='products'&&config.products.some(x=>x.id===path[1])||path[0]==='collections'&&config.categories.some(x=>x.id===path[1])||path[0]==='journal'&&config.articles?.some(x=>x.id===path[1])||path[0]==='campaigns'&&config.campaigns?.some(x=>x.id===path[1]))))notFound();
