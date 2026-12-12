@@ -2,7 +2,7 @@ import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import type {MediaAction} from './media-model';
-import type {AdminActor} from './staff-model';
+import {actorCanCapability,type AdminActor} from './staff-model';
 import {recordAudit} from './staff-store';
 export function ensureMediaTables(d:DatabaseSync){d.exec(`
  CREATE TABLE IF NOT EXISTS tarot_media_folders(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE UNIQUE);
@@ -11,7 +11,7 @@ export function ensureMediaTables(d:DatabaseSync){d.exec(`
  CREATE TABLE IF NOT EXISTS tarot_media_archive(media_id TEXT PRIMARY KEY REFERENCES tarot_media(id) ON DELETE CASCADE,archived_at TEXT NOT NULL);
  `);}
 export function organizeMedia(d:DatabaseSync,a:MediaAction,actor:AdminActor,used:ReadonlySet<string>){
- if(actor.role!=='owner')return {error:'forbidden'};
+ if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='mediaArchive'||a.action==='mediaRestore'){
   if(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(a.id))return {error:'notFound'};
   if(a.action==='mediaArchive'){

@@ -16,3 +16,6 @@ scripts/tarot-live-qa.mjs; standalone workflow; docs/release checklist
 - [ ] Isolated QA on Node 22 and 22.14; security and advertising gates green; exact CI evidence and visual screenshots for UI changes.
 - [ ] Rebase onto latest main and coordinate shared files. Do not merge planning-only PRs or deploy unapproved changes.
 - [ ] Update #4 with acceptance evidence.
+
+### Implemented integration
+Final gate combines tested order, marketing, collection and payment branches; standalone suite now executes full sitemap HTTP review and 29 admin modules in AR/EN at 320/390/768/1440, with screenshots at 390/1440. This is automated layout/functional evidence, not human visual approval. Production signoff, approved catalog/payment data, broader remaining action permissions and manual visual review remain outstanding.
