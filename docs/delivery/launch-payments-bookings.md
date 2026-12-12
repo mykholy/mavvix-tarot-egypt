@@ -16,3 +16,6 @@ PaymentMethodCards.tsx; CheckoutDrawer.tsx; TransferInstructions.tsx; launch rea
 - [ ] Isolated QA on Node 22 and 22.14; security and advertising gates green; exact CI evidence and visual screenshots for UI changes.
 - [ ] Rebase onto latest main and coordinate shared files. Do not merge planning-only PRs or deploy unapproved changes.
 - [ ] Update #4 with acceptance evidence.
+
+### Implemented increment
+Payment readiness now includes Vodafone Cash, per-method configuration status and explicit recipient ownership disclaimer. Unit regression added; production recipient approval and complete launch acceptance remain.

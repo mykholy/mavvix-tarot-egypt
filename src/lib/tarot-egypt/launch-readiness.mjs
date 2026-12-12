@@ -6,3 +6,10 @@ export function catalogReadiness(config){
  const emptyShowcases=config.blocks.filter(b=>b.visible&&b.catalog&&(!categories.has(b.catalog.category)||!published.some(p=>p.category===b.catalog?.category))).length;
  return {missingImages,missingPrices,hiddenCategory,unpricedServices,emptyShowcases};
 }
+
+/** @param {import('./live-model').LiveConfig} config */
+export function paymentReadiness(config){
+ const p=config.payment,whatsapp=!!p?.whatsapp&&/^\d{8,15}$/.test(config.whatsapp),instapay=!!p?.instapay&&/^(?:[a-zA-Z0-9._-]+@instapay|01[0125]\d{8})$/i.test(p.instapayAddress),vodafoneCash=!!p?.vodafoneCash&&/^01[0125]\d{8}$/.test(p.vodafoneCashNumber??'');
+ const invalid=Number(!!p?.whatsapp&&!whatsapp)+Number(!!p?.instapay&&!instapay)+Number(!!p?.vodafoneCash&&!vodafoneCash);
+ return {whatsapp,instapay,vodafoneCash,invalid,proofEnabled:!!p?.proofEnabled,ready:invalid===0&&(whatsapp||instapay||vodafoneCash)};
+}
