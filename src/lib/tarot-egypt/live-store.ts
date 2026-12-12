@@ -31,6 +31,7 @@ import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
 import {actorCanAction,actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
+import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
 import {fillMissingProductSkus} from './product-identifiers';
@@ -196,6 +197,21 @@ function saveConfig(d:DatabaseSync,current:{revision:number;config:LiveConfig},r
   if(pixels&&previous){const copyChanged=JSON.stringify([pixels.heading,pixels.description,pixels.cta,pixels.image??null,config.brand])!==JSON.stringify([previous.heading,previous.description,previous.cta,previous.image??null,current.config.brand]);for(const key of ['meta','tiktok','snap'] as const){if(previous[key].approved&&(copyChanged||pixels[key].id!==previous[key].id)){pixels[key].approved=false;pixels[key].enabled=false;}}}
   restoreReferencedMedia(d,images(config),actor);write(d,current.revision,config);recordAudit(d,actor,auditAction,auditTarget);return {ok:true};
 }
+export function manageScopedContent(a:ContentAction,actor:AdminActor){
+ if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
+ return transaction(d=>{
+  const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
+  const config=structuredClone(current.config),existing=config.faq.find(x=>x.id===a.id);
+  if(a.action==='contentFaqCreate'){if(existing)return {error:'duplicate'};config.faq.push({id:a.id,...a.copy});}
+  else if(a.action==='contentFaqEdit'){if(!existing)return {error:'notFound'};Object.assign(existing,a.copy);}
+  else {if(!existing)return {error:'notFound'};config.faq=config.faq.filter(x=>x.id!==a.id);}
+  const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.id);
+  return 'error'in result?result:{ok:true,revision:current.revision+1};
+ });
+}
+
 export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
