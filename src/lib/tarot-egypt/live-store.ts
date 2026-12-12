@@ -31,6 +31,7 @@ import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
 import {actorCanAction,actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
+import type {ScopedMarketingAction} from './scoped-marketing-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
@@ -197,6 +198,20 @@ function saveConfig(d:DatabaseSync,current:{revision:number;config:LiveConfig},r
   if(pixels&&previous){const copyChanged=JSON.stringify([pixels.heading,pixels.description,pixels.cta,pixels.image??null,config.brand])!==JSON.stringify([previous.heading,previous.description,previous.cta,previous.image??null,current.config.brand]);for(const key of ['meta','tiktok','snap'] as const){if(previous[key].approved&&(copyChanged||pixels[key].id!==previous[key].id)){pixels[key].approved=false;pixels[key].enabled=false;}}}
   restoreReferencedMedia(d,images(config),actor);write(d,current.revision,config);recordAudit(d,actor,auditAction,auditTarget);return {ok:true};
 }
+export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
+ if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='marketingPromotionRead'){const {revision,config}=read();return {revision,promotions:config.promotions??{enabled:false,rules:[]}};}
+ return transaction(d=>{
+  const current=read(d);if(current.revision!==a.revision)return {error:'conflict'};
+  const config=structuredClone(current.config),promotions=config.promotions??{enabled:false,rules:[]};config.promotions=promotions;
+  if(a.action==='marketingPromotionEngine')promotions.enabled=a.enabled;
+  else {const rule=promotions.rules.find(r=>r.id===a.id);if(!rule)return {error:'notFound'};rule.active=a.active;}
+  const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.action==='marketingPromotionEngine'?'promotion-engine':a.id);
+  return 'error'in result?result:{ok:true,revision:current.revision+1};
+ });
+}
+
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
