@@ -20,3 +20,16 @@ export function encodeCatalogCsv(rows){
  const cell=value=>{const s=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/.test(s))throw Error('Spreadsheet formula-like value must be reviewed');return quote(s);};
  return '\uFEFF'+catalogCsvColumns.map(quote).join(',')+'\r\n'+rows.map(row=>catalogCsvColumns.map(k=>cell(row[k])).join(',')).join('\r\n')+'\r\n';
 }
+
+/** Export the saved catalog as explicit product and variation rows. Existing IDs never change. */
+export function exportCatalogCsv(products){
+ const rows=[];
+ for(const p of products){
+  if(!p.sku)throw Error('Assign missing product SKUs before export');
+  const identity={product_sku:p.sku,product_slug:p.id};
+  const money=n=>n===null?'__CLEAR__':(n/100).toFixed(2);
+  rows.push({row_type:'product',...identity,category_slug:p.category,name_ar:p.name.ar,name_en:p.name.en,description_ar:p.description.ar,description_en:p.description.en,price_egp:money(p.price),stock:p.stock,visible:p.visible,featured:p.featured,request_only:!!p.requestOnly,image_id:p.image??'__CLEAR__',gallery_ids_json:p.details?JSON.stringify(p.details.gallery):'',details_json:p.details?JSON.stringify(p.details):'',wysiwyg_json:p.wysiwygDescription?JSON.stringify(p.wysiwygDescription):'',attributes_json:p.variations?JSON.stringify(p.variations.attributes):''});
+  for(const v of p.variations?.items??[])rows.push({row_type:'variant',...identity,variant_sku:v.sku,variant_slug:v.id,variant_options_json:JSON.stringify(v.options),price_egp:money(v.price),stock:v.stock,visible:v.visible,image_id:v.image??'__CLEAR__'});
+ }
+ return encodeCatalogCsv(rows);
+}
