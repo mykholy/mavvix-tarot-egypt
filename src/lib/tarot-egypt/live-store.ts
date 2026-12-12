@@ -200,7 +200,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
   const {revision,config}=read(),q=(a.query??'').toLowerCase();
-  const rows=(a.action==='catalogProductRead'?config.products:config.categories).filter(p=>!q||[p.id,p.name.ar,p.name.en].some(v=>v.toLowerCase().includes(q)));
+  const rows=(a.action==='catalogProductRead'?config.products:config.categories).filter(p=>!q||[p.id,p.name.ar,p.name.en,...('sku'in p&&typeof p.sku==='string'?[p.sku]:[]),...('variations'in p&&p.variations?p.variations.items.map(v=>v.sku):[])].some(v=>v.toLowerCase().includes(q)));
   const total=rows.length,pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
   return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible}))}:{})};
  }
@@ -212,6 +212,10 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    case 'catalogProductEdit':if(!p)return {error:'notFound'};Object.assign(p,a.copy);break;
    case 'catalogProductPrice':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.price=a.price;break;
    case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
+   case 'catalogProductVariantPrice':case 'catalogProductVariantStock':case 'catalogProductVariantPublish':{
+    const variant=p?.variations?.items.find(v=>v.id===a.variantId);if(!variant)return {error:'notFound'};
+    if(a.action==='catalogProductVariantPrice')variant.price=a.price;else if(a.action==='catalogProductVariantStock')variant.stock=a.stock;else variant.visible=a.visible;break;
+   }
    case 'catalogProductPublish':if(!p)return {error:'notFound'};p.visible=a.visible;break;
    case 'catalogProductDelete':if(!p)return {error:'notFound'};if(p.visible)return {error:'hideBeforeDelete'};config.products=config.products.filter(x=>x.id!==a.id);break;
    case 'catalogCategoryCreate':if(c)return {error:'duplicateCategory'};config.categories.push({id:a.id,...a.copy,image:null,visible:false});break;
@@ -220,7 +224,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    case 'catalogCategoryDelete':if(!c)return {error:'notFound'};if(c.visible)return {error:'hideBeforeDelete'};config.categories=config.categories.filter(x=>x.id!==a.id);break;
   }
   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
-  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.id);
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'variantId'in a?a.id+'/'+a.variantId:a.id);
   return 'error'in result?result:{ok:true,revision:current.revision+1};
  });
 }
