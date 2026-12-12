@@ -28,7 +28,7 @@ export function planCatalogImport(csv,currentProducts,mode='upsert',media={}){
    p.sku=sku;assign(p,'category',row,'category_slug',v=>check(v,slugPattern,'category slug'));localized(p,'name',row,'name');localized(p,'description',row,'description');
    assign(p,'price',row,'price_egp',v=>v==='__CLEAR__'?null:money(v));assign(p,'stock',row,'stock',stock);assign(p,'visible',row,'visible',bool);assign(p,'featured',row,'featured',bool);assign(p,'requestOnly',row,'request_only',bool);assign(p,'image',row,'image_id',v=>image(v,media));
    assign(p,'details',row,'details_json',json);assign(p,'wysiwygDescription',row,'wysiwyg_json',json);
-   if(row.gallery_ids_json){if(!p.details)throw Error('Gallery requires details JSON or existing product details');const ids=json(row.gallery_ids_json);if(!Array.isArray(ids))throw Error('Gallery must be an array');p.details.gallery=ids.map(v=>{if(typeof v!=='string'||v==='__CLEAR__')throw Error('Invalid gallery image');return image(v,media);});}
+   if(row.gallery_ids_json){if(!p.details)p.details={gallery:[],video:null,highlights:[],specifications:[],care:{ar:'',en:''},faq:[],related:[],crossSell:[]};const ids=json(row.gallery_ids_json);if(!Array.isArray(ids))throw Error('Gallery must be an array');p.details.gallery=ids.map(v=>{if(typeof v!=='string'||v==='__CLEAR__')throw Error('Invalid gallery image');return image(v,media);});}
    if(row.attributes_json){p.variations={attributes:json(row.attributes_json),items:p.variations?.items??[]};}
    if(!p.category||!p.name.ar||!p.name.en)throw Error('Category and both product names required');
    if(!existing)products.push(p);changes.push({record,kind,sku,operation:existing?'update':'create'});
