@@ -4,6 +4,7 @@ import {adminDraftNavigationAcceptance} from './tarot-admin-draft-navigation-acc
 import {adminPromiseAcceptance} from './tarot-admin-promise-acceptance.mjs';
 import {adminPromotionAcceptance} from './tarot-admin-promotion-acceptance.mjs';
 import {adminVariantAcceptance} from './tarot-admin-variant-acceptance.mjs';
+import {adminCatalogImportAcceptance} from './tarot-admin-catalog-import-acceptance.mjs';
 import {adminShippingAcceptance} from './tarot-admin-shipping-acceptance.mjs';
 import {checkoutCountryAcceptance} from './tarot-checkout-country-acceptance.mjs';
 import {adminInlineValidationAcceptance} from './tarot-admin-inline-validation-acceptance.mjs';
@@ -147,6 +148,7 @@ try{
  await checkoutCountryAcceptance({browser,base,assert,pass,output});
  await adminShippingAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
  await adminVariantAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
+ await adminCatalogImportAcceptance({admin,operator,a,successful,assert,pass});
  await adminPromotionAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
  await adminPromiseAcceptance({admin,operator,browser,base,a,successful,assert,pass});
  await adminDraftNavigationAcceptance({admin,operator,a,successful,assert,pass});
