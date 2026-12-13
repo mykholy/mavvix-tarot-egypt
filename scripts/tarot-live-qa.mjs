@@ -63,6 +63,7 @@ try{
  await admin.screenshot({path:join(output,'admin-ad-pixels-en-390.png'),fullPage:true});
  await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByText('Saved and updated successfully.',{exact:true}).waitFor();
  const pixelSaved=await successful(operator,{action:'read'});assert.equal(pixelSaved.config.adPixels.meta.id,'123456789');assert.equal(pixelSaved.config.adPixels.image,pixelHero);assert.equal((await visitor.request.get(pixelImageUrl)).status(),200);
+ const cachedPixel=await visitor.request.get(pixelImageUrl);const pixelEtag=cachedPixel.headers().etag;assert.ok(pixelEtag);assert.equal(cachedPixel.headers()['cache-control'],'private, no-cache');assert.equal((await visitor.request.get(pixelImageUrl,{headers:{'If-None-Match':pixelEtag}})).status(),304);const privatePixel=await operator.request.get(pixelImageUrl,{headers:{Cookie:await cookies(operator),'If-None-Match':pixelEtag}});assert.equal(privatePixel.status(),200);assert.equal(privatePixel.headers()['cache-control'],'private, no-store');
  const invalid=structuredClone(pixelSaved.config);invalid.adPixels.meta.id='<script>';assert.equal((await api(operator,{action:'save',revision:pixelSaved.revision,config:invalid})).status(),422);
  const pixelPreview=await operator.request.get('/en/ad-landing?preview=1',{headers:{Cookie:await cookies(operator)}});assert.equal(pixelPreview.status(),200);assert.ok(!(await pixelPreview.text()).includes('123456789'));
  assert.ok(!(await (await visitor.request.get(p)).text()).includes('123456789'));
@@ -109,6 +110,7 @@ try{
  await admin.getByTestId('pixel-tiktok').getByRole('checkbox',{name:'Enable page measurement'}).uncheck();await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
  const switchedHtml=await (await visitor.request.get('/en/ad-landing')).text();assert.ok(!switchedHtml.includes('ABCDEF1234567890'));assert.ok(switchedHtml.includes('123456789'));
  const disabledPixels=await successful(operator,{action:'read'});disabledPixels.config.adPixels.enabled=false;disabledPixels.config.adPixels.heading.en='QA updated headline';const disabledSaved=await successful(operator,{action:'save',revision:disabledPixels.revision,config:disabledPixels.config});assert.ok(['meta','tiktok','snap'].every(key=>!disabledSaved.config.adPixels[key].approved&&!disabledSaved.config.adPixels[key].enabled));assert.equal((await visitor.request.get('/en/ad-landing')).status(),404);assert.equal((await visitor.request.get(pixelImageUrl)).status(),404);
+ assert.equal((await visitor.request.get(pixelImageUrl,{headers:{'If-None-Match':pixelEtag}})).status(),404);pass('Public media conditional caching rechecks publication; authenticated media remains no-store');
  pass('Admin to live advertising: translated copy, CTA, custom media visibility and decoding, provider toggle, unpublish and private media revocation');
  await admin.setViewportSize({width:1280,height:720});await admin.goto(a);
  const assistanceBefore=await successful(operator,{action:'read'});

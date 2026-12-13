@@ -1,4 +1,5 @@
 import {NextRequest,NextResponse} from 'next/server';
+import {optimizeUploadedImage,IMAGE_INPUT_LIMIT,IMAGE_OUTPUT_LIMIT} from '@/lib/tarot-egypt/image-optimization.mjs';
 import {adminActor,ADMIN_COOKIE,liveEnabled,canSubmitPaymentProof,storePaymentProof,readPaymentProof} from '@/lib/tarot-egypt/live-store';
 import {actorCanCapability} from '@/lib/tarot-egypt/staff-model';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
@@ -21,9 +22,8 @@ export async function POST(request:NextRequest){
  if(!checkRateLimit('payment-proof-order:'+ref,5).allowed)return json({error:'rateLimit'},429);
  if(!['image/webp','image/jpeg','image/png'].includes(request.headers.get('content-type')??''))return json({error:'invalid'},415);
  try{const reader=request.body?.getReader();if(!reader)return json({error:'invalid'},400);const chunks:Uint8Array[]=[];let size=0;
- try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8*1024*1024){await reader.cancel();return json({error:'tooLarge'},413);}chunks.push(value);}}finally{reader.releaseLock();}
- const sharp=(await import('sharp')).default;const input=sharp(Buffer.concat(chunks),{limitInputPixels:20000000,failOn:'error'}),info=await input.metadata();if(!['webp','jpeg','png'].includes(info.format??'')||(info.pages??1)!==1)return json({error:'invalid'},422);
- const bytes=await input.rotate().resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true}).webp({quality:90}).toBuffer();if(bytes.length>1500000)return json({error:'tooLarge'},413);
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>IMAGE_INPUT_LIMIT){await reader.cancel();return json({error:'tooLarge'},413);}chunks.push(value);}}finally{reader.releaseLock();}
+ const bytes=await optimizeUploadedImage(Buffer.concat(chunks),'proof');if(bytes.length>IMAGE_OUTPUT_LIMIT)return json({error:'tooLarge'},413);
  return storePaymentProof(ref,phone,bytes)?json({ok:true}):json({error:'unavailable'},409);
  }catch{return json({error:'invalid'},422);}
 }
