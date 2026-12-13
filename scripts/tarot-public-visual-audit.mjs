@@ -7,8 +7,9 @@ const origin='https://tarot-egypt.mavvix.com';
 const qaToken=process.env.TAROT_QA_EDGE_TOKEN||'';
 // Optional authorized Cloudflare exception: never log or persist this value.
 const edgeHeaders=qaToken?{'x-mavvix-qa-token':qaToken}:{};
+console.log('Authorized QA token configured: '+(qaToken?'yes':'no'));
 const out='test-results/tarot-public-visual';
-const core=['','/shop','/sessions','/about','/guide','/gifts','/journal','/faq','/contact','/track','/account','/privacy','/terms','/admin'];
+const core=['','/shop','/sessions','/about','/guide','/gifts','/journal','/faq','/contact','/track','/account','/privacy','/terms'];
 const safePath=/^\/(?:ar|en)(?:\/(?:shop|sessions|about|guide|gifts|journal|faq|contact|track|account|privacy|terms|admin|arabic-lunar-zodiac|(?:products|collections|journal|campaigns)\/[a-zA-Z0-9_-]+))?$/;
 const key=path=>path.slice(1).replaceAll('/','-')+'-'+createHash('sha256').update(path).digest('hex').slice(0,8);
 const results=[];
@@ -29,9 +30,10 @@ try {
    row.contentType=(response.headers.get('content-type')||'').split(';')[0];
    row.server=(response.headers.get('server')||'').slice(0,80);
    row.edgeChallenge=response.headers.get('cf-mitigated')==='challenge';
+   row.ray=response.headers.get('cf-ray')||null;
    return {row,response};
   }catch{row.error='Network or TLS error';return {row,response:null};}
-  finally{preflight.push(row);console.log('PREFLIGHT '+path+' '+(row.status??row.error)+' '+(row.server||'')+(row.edgeChallenge?' edge challenge':''));}
+  finally{preflight.push(row);console.log('PREFLIGHT '+path+' '+(row.status??row.error)+' '+(row.server||'')+(row.edgeChallenge?' edge challenge':'')+(row.ray?' ray '+row.ray:''));}
  }
  // A denied sitemap must not be reported as a successful reduced-scope audit.
  // Check only a small number of public URLs before stopping on a blocked origin.
@@ -58,7 +60,7 @@ try {
  const corePaths=new Set(['ar','en'].flatMap(lang=>core.map(p=>'/'+lang+p)));
  const all=[...new Set([...corePaths,...paths])].sort();
  const tasks=all.flatMap(path=>(corePaths.has(path)?[320,390,768,1440]:[390,1440]).map(width=>({path,width})));
- console.log('Discovered '+paths.size+' sitemap routes; '+tasks.length+' visual checks including guest login and policy routes');
+ console.log('Discovered '+paths.size+' sitemap routes; '+tasks.length+' visual checks including guest account and policy routes');
  browser=await chromium.launch({headless:true});
  let cursor=0;
  async function worker(){
