@@ -4,12 +4,18 @@ const revision=z.number().int().nonnegative(),id=faqSchema.shape.id,copy=faqSche
 const homeKind=z.enum(['slide','section']);
 export const articleDraftSchema=articleSchema.pick({id:true,title:true,category:true,excerpt:true,body:true}).strict();
 export type ArticleDraft=z.infer<typeof articleDraftSchema>;
+export const articleBodySchema=articleSchema.pick({body:true,wysiwygBody:true}).strict();
+export type ArticleBody=z.infer<typeof articleBodySchema>&Pick<z.infer<typeof articleSchema>,'richBody'>;
 export const contentActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('contentHomeRead')}).strict(),
  z.object({action:z.literal('contentHomeReorder'),revision,kind:homeKind,ids:z.array(id).max(100).refine(ids=>new Set(ids).size===ids.length)}).strict(),
  z.object({action:z.literal('contentHomeTextEdit'),revision,id,kind:homeKind,copy:blockSchema.pick({title:true,description:true}).strict()}).strict(),
  z.object({action:z.literal('contentHomePublish'),revision,id,kind:homeKind,visible:z.boolean()}).strict(),
  z.object({action:z.literal('contentArticleRead')}).strict(),
+ z.object({action:z.literal('contentArticleBodyRead'),id:articleSchema.shape.id}).strict(),
+ z.object({action:z.literal('contentArticleBodyEdit'),revision,id:articleSchema.shape.id,copy:articleBodySchema}).strict(),
+ z.object({action:z.literal('contentArticleMediaEdit'),revision,id:articleSchema.shape.id,image:articleSchema.shape.image}).strict(),
+ z.object({action:z.literal('contentArticleDelete'),revision,id:articleSchema.shape.id}).strict(),
  z.object({action:z.literal('contentArticleCreate'),revision,draft:articleDraftSchema}).strict(),
  z.object({action:z.literal('contentArticleEdit'),revision,id:articleSchema.shape.id,copy:articleSchema.pick({title:true,excerpt:true}).strict()}).strict(),
  z.object({action:z.literal('contentArticlePublish'),revision,id:articleSchema.shape.id,visible:z.boolean()}).strict(),
@@ -25,6 +31,6 @@ export type FaqRow=z.infer<typeof faqSchema>;
 
 export type ZodiacRow=Pick<z.infer<typeof zodiacSchema>,'id'|'name'|'period'|'description'|'stone'>;
 
-export type ArticleRow=Pick<z.infer<typeof articleSchema>,'id'|'title'|'excerpt'|'category'|'visible'>;
+export type ArticleRow=Pick<z.infer<typeof articleSchema>,'id'|'title'|'excerpt'|'category'|'visible'|'image'>;
 
 export type HomeRow=Pick<z.infer<typeof slideSchema>,'id'|'title'|'description'|'visible'>&{kind:'slide'|'section'};
