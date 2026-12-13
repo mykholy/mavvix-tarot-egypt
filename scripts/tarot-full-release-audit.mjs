@@ -28,13 +28,13 @@ async function capturePublicCandidate({browser,base,urls,output,assert,pass}){
      const limit=Math.min(document.documentElement.scrollHeight,24000);
      for(let y=0;y<limit;y+=850){window.scrollTo(0,y);await new Promise(r=>setTimeout(r,35));}
      window.scrollTo(0,0);
-     await Promise.race([Promise.allSettled([...document.images].filter(i=>i.getBoundingClientRect().width>0).map(i=>i.decode())),new Promise(r=>setTimeout(r,1500))]);
+     await Promise.race([Promise.allSettled([...document.images].filter(i=>i.getBoundingClientRect().width>0).map(i=>i.decode())),new Promise(r=>setTimeout(r,5000))]);
     });
-    const facts=await page.evaluate(()=>({lang:document.documentElement.lang,dir:document.documentElement.dir,overflow:document.documentElement.scrollWidth>innerWidth+1,height:document.documentElement.scrollHeight,broken:[...document.images].filter(i=>i.getBoundingClientRect().width>0&&i.getBoundingClientRect().height>0&&i.complete&&i.naturalWidth===0).length}));
+    const facts=await page.evaluate(()=>({lang:document.documentElement.lang,dir:document.documentElement.dir,overflow:document.documentElement.scrollWidth>innerWidth+1,height:document.documentElement.scrollHeight,broken:[...document.images].filter(i=>i.getBoundingClientRect().width>0&&i.getBoundingClientRect().height>0&&(!i.complete||i.naturalWidth===0)).length}));
     const locale=path.split('/')[1];
     if(facts.lang!==locale||facts.dir!==(locale==='ar'?'rtl':'ltr'))row.errors.push('Incorrect locale or direction');
     if(facts.overflow)row.errors.push('Horizontal overflow');
-    if(facts.broken)row.errors.push('Broken visible images: '+facts.broken);
+    if(facts.broken)row.errors.push('Broken or unresolved visible images: '+facts.broken);
     row.fullPage=facts.height<=24000;
     const filename=path.slice(1).replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)+'-'+createHash('sha256').update(path).digest('hex').slice(0,8)+'-'+width+'.png';
     await page.screenshot({path:join(folder,filename),fullPage:row.fullPage,animations:'disabled',caret:'hide',timeout:15000});
