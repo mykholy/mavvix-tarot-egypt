@@ -4,6 +4,9 @@ import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
 const origin='https://tarot-egypt.mavvix.com';
+const qaToken=process.env.TAROT_QA_EDGE_TOKEN||'';
+// Optional authorized Cloudflare exception: never log or persist this value.
+const edgeHeaders=qaToken?{'x-mavvix-qa-token':qaToken}:{};
 const out='test-results/tarot-public-visual';
 const core=['','/shop','/sessions','/about','/guide','/gifts','/journal','/faq','/contact','/track','/account','/privacy','/terms','/admin'];
 const safePath=/^\/(?:ar|en)(?:\/(?:shop|sessions|about|guide|gifts|journal|faq|contact|track|account|privacy|terms|admin|arabic-lunar-zodiac|(?:products|collections|journal|campaigns)\/[a-zA-Z0-9_-]+))?$/;
@@ -21,7 +24,7 @@ try {
   const row={path,status:null,contentType:null,server:null,edgeChallenge:false};
   let response;
   try{
-   response=await fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(15000),headers:{Accept:path==='/sitemap.xml'?'application/xml,text/xml':'text/html'}});
+   response=await fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(15000),headers:{Accept:path==='/sitemap.xml'?'application/xml,text/xml':'text/html',...edgeHeaders}});
    row.status=response.status;
    row.contentType=(response.headers.get('content-type')||'').split(';')[0];
    row.server=(response.headers.get('server')||'').slice(0,80);
@@ -69,7 +72,13 @@ try {
      const request=route.request(),url=new URL(request.url());
      if(url.origin!==origin){row.blockedExternal++;return route.abort('blockedbyclient');}
      if(!['GET','HEAD'].includes(request.method())){row.blockedWrites++;return route.abort('blockedbyclient');}
-     return route.continue();
+     if(!qaToken)return route.continue();
+     // Explicitly avoid forwarding the credential through redirects. Each next
+     // browser request must independently pass the origin and method checks.
+     try{
+      const res=await route.fetch({headers:{...request.headers(),...edgeHeaders},maxRedirects:0,maxRetries:0,timeout:20000});
+      try{await route.fulfill({response:res});}finally{await res.dispose();}
+     }catch{await route.abort('failed').catch(()=>{});}
     });
     const page=await ctx.newPage();
     page.on('pageerror',()=>row.errors.push('uncaught JavaScript error'));
@@ -120,7 +129,7 @@ finally{await browser?.close().catch(()=>{});}
 results.sort((a,b)=>a.path.localeCompare(b.path)||a.width-b.width);
 const failures=results.filter(r=>r.errors.length);
 await writeFile(join(out,'report.json'),JSON.stringify({origin,scope:'Anonymous, read-only public audit; external traffic and non-GET/HEAD requests blocked. No authenticated customer or owner data. Timings are not Lighthouse scores.',preflight,sitemapRoutes,discoveryError,fatalError,total:results.length,failed:failures.length,results},null,2));
-const summary=['# Public live visual audit','','Origin: '+origin,'','Sitemap routes: '+sitemapRoutes,'Checks: '+results.length,'Failures: '+failures.length,'Screenshots: '+results.filter(r=>r.screenshot).length,'','No authenticated data or write actions. External requests blocked. This is not human visual sign-off or Lighthouse.','',...preflight.map(r=>'- Preflight '+r.path+': '+(r.status??r.error)+(r.edgeChallenge?' (edge challenge)':'')),...(discoveryError?['Discovery failed: '+discoveryError]:[]),...(fatalError?['Audit stopped: '+fatalError]:[]),...failures.map(r=>'- '+r.path+' '+r.width+'px: '+r.errors.join('; '))].join('\n');
+const summary=['# Public live visual audit','','Origin: '+origin,'','Sitemap routes: '+sitemapRoutes,'Checks: '+results.length,'Failures: '+failures.length,'Screenshots: '+results.filter(r=>r.screenshot).length,'','No authenticated data or write actions. External requests blocked. Optional authorized edge exception is not a representative performance benchmark. This is not human visual sign-off or Lighthouse.','',...preflight.map(r=>'- Preflight '+r.path+': '+(r.status??r.error)+(r.edgeChallenge?' (edge challenge)':'')),...(discoveryError?['Discovery failed: '+discoveryError]:[]),...(fatalError?['Audit stopped: '+fatalError]:[]),...failures.map(r=>'- '+r.path+' '+r.width+'px: '+r.errors.join('; '))].join('\n');
 await writeFile(join(out,'summary.md'),summary+'\n');
 if(process.env.GITHUB_STEP_SUMMARY)await import('node:fs/promises').then(fs=>fs.appendFile(process.env.GITHUB_STEP_SUMMARY,summary+'\n'));
 if(discoveryError||fatalError||failures.length||!results.length)process.exitCode=1;
