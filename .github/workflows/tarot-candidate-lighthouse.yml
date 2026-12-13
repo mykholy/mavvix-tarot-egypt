@@ -1,0 +1,48 @@
+name: Tarot candidate Lighthouse audit
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tarot-candidate-lighthouse.yml'
+      - 'scripts/tarot-candidate-lighthouse.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        form: [mobile, desktop]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install pinned Lighthouse
+        run: |
+          npm install --prefix /tmp/tarot-lighthouse --no-save --no-package-lock lighthouse@12.8.2
+          google-chrome --version
+      - name: Audit synthetic local candidate
+        env:
+          TAROT_LIGHTHOUSE_FORM: ${{ matrix.form }}
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node scripts/tarot-candidate-lighthouse.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tarot-candidate-lighthouse-${{ matrix.form }}
+          path: test-results/tarot-lighthouse/
+          retention-days: 7
+          if-no-files-found: warn
