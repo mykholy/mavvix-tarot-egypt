@@ -7,13 +7,19 @@ const manifest=JSON.parse(await readFile(root+'/manifest.json','utf8'));
 assert.equal(Object.keys(manifest).length,35);
 const files=(await readdir(root)).filter(x=>x.endsWith('.webp')).sort();
 assert.deepEqual(files,Object.keys(manifest).map(x=>x+'.webp').sort());
+// Release budgets are intentionally above the current measured assets; fail on regressions.
+const IMAGE_BUDGET=160*1024,TOTAL_BUDGET=4*1024*1024;
+let totalBytes=0;
 for(const [name,meta] of Object.entries(manifest)){
  const image=await readFile(root+'/'+name+'.webp');
  assert.equal(meta.path,'/assets/tarot-egypt/generated/'+name+'.webp');
  assert.equal(image.length,meta.bytes,name+' byte count');
+ assert.ok(image.length<=IMAGE_BUDGET,name+' exceeds 160 KiB image budget');
+ totalBytes+=image.length;
  assert.equal(createHash('sha256').update(image).digest('hex'),meta.sha256,name+' sha256');
  const dimensions=await sharp(image).metadata();
  await sharp(image,{failOn:'error'}).raw().toBuffer();
  assert.equal(dimensions.format,'webp');assert.equal(dimensions.width,meta.width);assert.equal(dimensions.height,meta.height);
 }
-console.log('PASS all 35 generated WebP files, checksums, dimensions and manifest paths');
+assert.ok(totalBytes<=TOTAL_BUDGET,'Generated images exceed 4 MiB total budget');
+console.log('PASS all 35 generated WebP files, checksums, dimensions, manifest paths and byte budgets: '+totalBytes+' bytes');
