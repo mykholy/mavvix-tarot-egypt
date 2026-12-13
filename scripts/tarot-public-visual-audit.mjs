@@ -66,14 +66,21 @@ try {
  async function worker(){
   while(cursor<tasks.length){
    const {path,width}=tasks[cursor++];
-   const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,screenshot:null};
+   const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,blockedRequestKinds:[],screenshot:null};
    let ctx,page;
    try{
     ctx=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',locale:path.startsWith('/ar')?'ar-EG':'en-US'});
     await ctx.route('**/*',async route=>{
      const request=route.request(),url=new URL(request.url());
      if(url.origin!==origin){row.blockedExternal++;return route.abort('blockedbyclient');}
-     if(!['GET','HEAD'].includes(request.method())){row.blockedWrites++;return route.abort('blockedbyclient');}
+     if(!['GET','HEAD'].includes(request.method())){
+      row.blockedWrites++;
+      // Record only a known endpoint category and method; never save bodies, cookies, query strings, or user input.
+      const endpoint=url.pathname==='/api/tarot-egypt'?'commerce-api':url.pathname==='/api/tarot-egypt/concierge'?'concierge-api':url.pathname.startsWith('/api/')?'other-api':'other-same-origin';
+      const kind=request.method()+' '+endpoint;
+      if(!row.blockedRequestKinds.includes(kind))row.blockedRequestKinds.push(kind);
+      return route.abort('blockedbyclient');
+     }
      if(!qaToken)return route.continue();
      // Explicitly avoid forwarding the credential through redirects. Each next
      // browser request must independently pass the origin and method checks.
@@ -90,6 +97,11 @@ try {
     });
     const nav=await page.goto(origin+path,{waitUntil:'load',timeout:25000});
     row.status=nav?.status()??null;
+    row.contentType=(nav?.headers()['content-type']||'').split(';')[0];
+    row.edgeChallenge=nav?.headers()['cf-mitigated']==='challenge';
+    row.ray=nav?.headers()['cf-ray']||null;
+    if(row.status===200&&row.contentType!=='text/html')row.errors.push('Unexpected document content type: '+(row.contentType||'missing'));
+    if(row.edgeChallenge)row.errors.push('Cloudflare challenge on document');
     if(row.status!==200||new URL(page.url()).origin!==origin||new URL(page.url()).pathname!==path)throw Error('Unexpected HTTP status or redirect');
     await page.locator('main').first().waitFor({state:'visible',timeout:12000});
     await page.evaluate(()=>Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,4000))]));
@@ -114,7 +126,7 @@ try {
     if(facts.broken)row.errors.push('Broken or unloaded visible images: '+facts.broken);
     row.domContentLoadedMs=facts.domContentLoadedMs;
     row.loadMs=facts.loadMs;
-    if(row.blockedWrites)row.errors.push('Unexpected non-GET requests blocked; inspect public behavior');
+    if(row.blockedWrites)row.errors.push('Unexpected non-GET requests blocked; inspect public behavior: '+row.blockedRequestKinds.join(', '));
     const file=key(path)+'-'+width+'.png';
     await page.screenshot({path:join(out,'screenshots',file),fullPage:height<=18000,animations:'disabled',caret:'hide',timeout:15000});
     row.screenshot='screenshots/'+file;
