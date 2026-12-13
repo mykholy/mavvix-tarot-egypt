@@ -216,6 +216,7 @@ export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible})=>({id,title,excerpt,category,visible}))};}
  if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...config.slides.map(({id,title,description,visible})=>({id,title,description,visible,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible})=>({id,title,description,visible,kind:'section' as const}))]};}
  if(a.action==='contentZodiacRead'){const {revision,config}=read();return {revision,rows:(config.zodiac??[]).map(({id,name,period,description,stone})=>({id,name,period,description,stone}))};}
  if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
@@ -227,6 +228,12 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
    if(a.action==='contentHomeTextEdit')Object.assign(row,a.copy);else row.visible=a.visible;
    const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
    const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.kind+'/'+a.id);return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  if(a.action==='contentArticleEdit'||a.action==='contentArticlePublish'){
+   const article=config.articles?.find(x=>x.id===a.id);if(!article)return {error:'notFound'};
+   if(a.action==='contentArticleEdit')Object.assign(article,a.copy);else article.visible=a.visible;
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.id);return 'error'in result?result:{ok:true,revision:current.revision+1};
   }
   if(a.action==='contentZodiacEdit'){
    const row=config.zodiac?.find(x=>x.id===a.id);if(!row)return {error:'notFound'};Object.assign(row,a.copy);
