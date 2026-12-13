@@ -35,6 +35,8 @@ import type {ScopedMarketingAction} from './scoped-marketing-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
+import {exportCatalogCsv} from './catalog-csv.mjs';
+import {planCatalogImport} from './catalog-import-plan.mjs';
 import {fillMissingProductSkus} from './product-identifiers';
 export const ADMIN_COOKIE='tarot_egypt_admin';
 export const liveEnabled=()=>process.env.MAVVIX_TAROT_LIVE!=='disabled';
@@ -236,6 +238,19 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
 
 export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='catalogProductCsvExport')return transaction(d=>{
+  const {revision,config}=read(d);
+  try{const csv=exportCatalogCsv(config.products);recordAudit(d,actor,a.action,'catalog');return {revision,csv};}catch{return {error:'csvExportReviewRequired'};}
+ });
+ if(a.action==='catalogProductCsvPreview'){
+  const {revision,config}=read();
+  try{
+   const plan=planCatalogImport(a.csv,config.products,a.mode);
+   const checked=plan.ok&&plan.products?configSchema.safeParse({...config,products:plan.products}):null;
+   const errors=[...plan.errors,...(checked&&!checked.success?checked.error.issues.map(i=>({record:0,message:i.path.join('.')+': '+i.message})):[])];
+   return {revision,ok:plan.ok&&!!checked?.success,errors:errors.slice(0,100),errorCount:errors.length,changes:plan.changes.slice(0,100),changeCount:plan.changes.length};
+  }catch{return {error:'invalidCsv'};}
+ }
  if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
   const {revision,config}=read(),q=(a.query??'').toLowerCase();
   const matches=(values:string[])=>!q||values.some(v=>v.toLowerCase().includes(q));const rows=a.action==='catalogProductRead'?config.products.filter(p=>matches([p.id,p.name.ar,p.name.en,...(p.sku?[p.sku]:[]),...(p.variations?.items.map(v=>v.sku)??[])])):config.categories.filter(c=>matches([c.id,c.name.ar,c.name.en]));
