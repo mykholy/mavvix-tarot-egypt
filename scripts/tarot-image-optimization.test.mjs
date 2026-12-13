@@ -32,3 +32,11 @@ test('rejects malformed, oversize and SVG content', async () => {
     await assert.rejects(optimizeUploadedImage(value,'catalog'));
   }
 });
+
+import {resizeMediaImage,cachedMediaImage} from '../src/lib/tarot-egypt/responsive-media.mjs';
+test('responsive WebP derivatives have bounded width, retain alpha and never upscale',async()=>{
+ const original=await sharp({create:{width:1600,height:800,channels:4,background:{r:80,g:25,b:60,alpha:0.5}}}).webp().toBuffer();
+ for(const w of [320,640,960,1280]){const result=await resizeMediaImage(original,w);const meta=await sharp(result).metadata();assert.equal(meta.width,w);assert.equal(meta.height,w/2);assert.equal(meta.format,'webp');assert.equal(meta.hasAlpha,true);}
+ const small=await resizeMediaImage(original,320);assert.deepEqual(await resizeMediaImage(small,640),small);await assert.rejects(resizeMediaImage(original,321));
+ const [a,b]=await Promise.all([cachedMediaImage('qa-id',original,640),cachedMediaImage('qa-id',original,640)]);assert.deepEqual(a,b);assert.equal(await cachedMediaImage('qa-id',original,640),a);
+});
