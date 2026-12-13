@@ -46,7 +46,7 @@ try {
   const discovered=new Set();
   for(const match of xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)){
    const url=new URL(match[1].replaceAll('&amp;','&'));
-   if(url.origin!==origin||url.search||url.hash||!safePath.test(url.pathname)||url.pathname.endsWith('/admin'))throw Error('Unexpected sitemap URL; review allowlist or canonical origin');
+   if(url.origin!==origin||url.search||url.hash||!safePath.test(url.pathname)||['/ar/admin','/en/admin'].includes(url.pathname))throw Error('Unexpected sitemap URL; review allowlist or canonical origin');
    discovered.add(url.pathname);
   }
   if(!discovered.size||!discovered.has('/ar')||!discovered.has('/en'))throw Error('Empty or incomplete bilingual sitemap');
@@ -65,7 +65,7 @@ try {
   while(cursor<tasks.length){
    const {path,width}=tasks[cursor++];
    const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,screenshot:null};
-   let ctx;
+   let ctx,page;
    try{
     ctx=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',locale:path.startsWith('/ar')?'ar-EG':'en-US'});
     await ctx.route('**/*',async route=>{
@@ -80,7 +80,7 @@ try {
       try{await route.fulfill({response:res});}finally{await res.dispose();}
      }catch{await route.abort('failed').catch(()=>{});}
     });
-    const page=await ctx.newPage();
+    page=await ctx.newPage();
     page.on('pageerror',()=>row.errors.push('uncaught JavaScript error'));
     page.on('response',res=>{
      const url=new URL(res.url());
@@ -116,7 +116,14 @@ try {
     const file=key(path)+'-'+width+'.png';
     await page.screenshot({path:join(out,'screenshots',file),fullPage:height<=18000,animations:'disabled',caret:'hide',timeout:15000});
     row.screenshot='screenshots/'+file;
-   }catch(e){row.errors.push(e instanceof Error?e.message.split('\n')[0].slice(0,200):'Audit error');}
+   }catch(e){
+    row.errors.push(e instanceof Error?e.message.split('\n')[0].slice(0,200):'Audit error');
+    // Preserve the original failure; capture only a rendered same-origin page.
+    if(page&&!row.screenshot&&row.status!==null&&page.url().startsWith(origin+'/')){
+     const file=key(path)+'-'+width+'-failure.png';
+     try{await page.screenshot({path:join(out,'screenshots',file),animations:'disabled',caret:'hide',timeout:5000});row.screenshot='screenshots/'+file;}catch{}
+    }
+   }
    finally{await ctx?.close().catch(()=>{});}
    row.errors=[...new Set(row.errors)];
    results.push(row);
