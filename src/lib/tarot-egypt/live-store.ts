@@ -203,14 +203,19 @@ function saveConfig(d:DatabaseSync,current:{revision:number;config:LiveConfig},r
 }
 export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
- if(a.action==='marketingPromotionRead'){const {revision,config}=read();return {revision,promotions:config.promotions??{enabled:false,rules:[]}};}
+ if(a.action==='marketingPromotionRead'){const {revision,config}=read(),promotions=config.promotions??{enabled:false,rules:[]};const used=new Set(db().prepare('SELECT DISTINCT promotion_id FROM tarot_promotion_uses').all().map(row=>String(row.promotion_id)));return {revision,promotions,editableIds:promotions.rules.filter(r=>!r.active&&!used.has(r.id)).map(r=>r.id),targets:{category:config.categories.filter(r=>r.visible).map(({id,name})=>({id,name})),product:config.products.filter(r=>r.visible).map(({id,name})=>({id,name}))}};}
  return transaction(d=>{
   const current=read(d);if(current.revision!==a.revision)return {error:'conflict'};
   const config=structuredClone(current.config),promotions=config.promotions??{enabled:false,rules:[]};config.promotions=promotions;
   if(a.action==='marketingPromotionEngine')promotions.enabled=a.enabled;
-  else {const rule=promotions.rules.find(r=>r.id===a.id);if(!rule)return {error:'notFound'};rule.active=a.active;}
+  else if(a.action==='marketingPromotionCreate'||a.action==='marketingPromotionEdit'){
+   const rule=a.rule,index=promotions.rules.findIndex(r=>r.id===rule.id);
+   if(rule.scope!=='cart'){const allowed=new Set((rule.scope==='category'?config.categories:config.products).filter(r=>r.visible).map(r=>r.id));if(rule.targets.some(id=>!allowed.has(id)))return {error:'invalid'};}
+   if(a.action==='marketingPromotionCreate'){if(index!==-1||d.prepare('SELECT 1 FROM tarot_promotion_uses WHERE promotion_id=?').get(rule.id))return {error:'duplicate'};promotions.rules.push(rule);}
+   else {if(index===-1)return {error:'notFound'};if(promotions.rules[index].active||d.prepare('SELECT 1 FROM tarot_promotion_uses WHERE promotion_id=?').get(rule.id))return {error:'conflict'};promotions.rules[index]=rule;}
+  }else {const rule=promotions.rules.find(r=>r.id===a.id);if(!rule)return {error:'notFound'};rule.active=a.active;}
   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
-  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.action==='marketingPromotionEngine'?'promotion-engine':a.id);
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.action==='marketingPromotionEngine'?'promotion-engine':'rule'in a?a.rule.id:a.id);
   return 'error'in result?result:{ok:true,revision:current.revision+1};
  });
 }
@@ -224,11 +229,27 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='contentHomeReorder'){
+   const records=a.kind==='slide'?config.slides:config.blocks;
+   if(a.ids.length!==records.length||a.ids.some(id=>!records.some(row=>row.id===id)))return {error:'invalid'};
+   if(a.kind==='slide')config.slides=a.ids.map(id=>config.slides.find(row=>row.id===id)!);
+   else config.blocks=a.ids.map(id=>config.blocks.find(row=>row.id===id)!);
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.kind);return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='contentHomeTextEdit'||a.action==='contentHomePublish'){
    const row=(a.kind==='slide'?config.slides:config.blocks).find(x=>x.id===a.id);if(!row)return {error:'notFound'};
    if(a.action==='contentHomeTextEdit')Object.assign(row,a.copy);else row.visible=a.visible;
    const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
    const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.kind+'/'+a.id);return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  if(a.action==='contentArticleCreate'){
+   const articles=config.articles??(config.articles=[]);
+   if(articles.some(x=>x.id===a.draft.id))return {error:'duplicate'};
+   articles.push({...a.draft,art:'editorial-guide',image:null,visible:false});
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.draft.id);
+   return 'error'in result?result:{ok:true,revision:current.revision+1};
   }
   if(a.action==='contentArticleEdit'||a.action==='contentArticlePublish'){
    const article=config.articles?.find(x=>x.id===a.id);if(!article)return {error:'notFound'};
