@@ -222,6 +222,14 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='contentArticleCreate'){
+   const articles=config.articles??(config.articles=[]);
+   if(articles.some(x=>x.id===a.draft.id))return {error:'duplicate'};
+   articles.push({...a.draft,art:'editorial-guide',image:null,visible:false});
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.draft.id);
+   return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='contentArticleEdit'||a.action==='contentArticlePublish'){
    const article=config.articles?.find(x=>x.id===a.id);if(!article)return {error:'notFound'};
    if(a.action==='contentArticleEdit')Object.assign(article,a.copy);else article.visible=a.visible;

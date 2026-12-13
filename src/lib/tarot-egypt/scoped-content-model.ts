@@ -1,8 +1,11 @@
 import {z} from 'zod';
 import {faqSchema,zodiacSchema,articleSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=faqSchema.shape.id,copy=faqSchema.omit({id:true}).strict();
+export const articleDraftSchema=articleSchema.pick({id:true,title:true,category:true,excerpt:true,body:true}).strict();
+export type ArticleDraft=z.infer<typeof articleDraftSchema>;
 export const contentActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('contentArticleRead')}).strict(),
+ z.object({action:z.literal('contentArticleCreate'),revision,draft:articleDraftSchema}).strict(),
  z.object({action:z.literal('contentArticleEdit'),revision,id:articleSchema.shape.id,copy:articleSchema.pick({title:true,excerpt:true}).strict()}).strict(),
  z.object({action:z.literal('contentArticlePublish'),revision,id:articleSchema.shape.id,visible:z.boolean()}).strict(),
  z.object({action:z.literal('contentFaqRead')}).strict(),
