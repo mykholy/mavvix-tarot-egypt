@@ -1,9 +1,13 @@
 import {z} from 'zod';
-import {faqSchema,zodiacSchema,articleSchema} from './live-model';
+import {faqSchema,zodiacSchema,articleSchema,blockSchema,slideSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=faqSchema.shape.id,copy=faqSchema.omit({id:true}).strict();
+const homeKind=z.enum(['slide','section']);
 export const articleDraftSchema=articleSchema.pick({id:true,title:true,category:true,excerpt:true,body:true}).strict();
 export type ArticleDraft=z.infer<typeof articleDraftSchema>;
 export const contentActionSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('contentHomeRead')}).strict(),
+ z.object({action:z.literal('contentHomeTextEdit'),revision,id,kind:homeKind,copy:blockSchema.pick({title:true,description:true}).strict()}).strict(),
+ z.object({action:z.literal('contentHomePublish'),revision,id,kind:homeKind,visible:z.boolean()}).strict(),
  z.object({action:z.literal('contentArticleRead')}).strict(),
  z.object({action:z.literal('contentArticleCreate'),revision,draft:articleDraftSchema}).strict(),
  z.object({action:z.literal('contentArticleEdit'),revision,id:articleSchema.shape.id,copy:articleSchema.pick({title:true,excerpt:true}).strict()}).strict(),
@@ -21,3 +25,5 @@ export type FaqRow=z.infer<typeof faqSchema>;
 export type ZodiacRow=Pick<z.infer<typeof zodiacSchema>,'id'|'name'|'period'|'description'|'stone'>;
 
 export type ArticleRow=Pick<z.infer<typeof articleSchema>,'id'|'title'|'excerpt'|'category'|'visible'>;
+
+export type HomeRow=Pick<z.infer<typeof slideSchema>,'id'|'title'|'description'|'visible'>&{kind:'slide'|'section'};
