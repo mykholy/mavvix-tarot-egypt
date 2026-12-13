@@ -1,7 +1,11 @@
 import {z} from 'zod';
-import {faqSchema,zodiacSchema} from './live-model';
+import {faqSchema,zodiacSchema,blockSchema,slideSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=faqSchema.shape.id,copy=faqSchema.omit({id:true}).strict();
+const homeKind=z.enum(['slide','section']);
 export const contentActionSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('contentHomeRead')}).strict(),
+ z.object({action:z.literal('contentHomeTextEdit'),revision,id,kind:homeKind,copy:blockSchema.pick({title:true,description:true}).strict()}).strict(),
+ z.object({action:z.literal('contentHomePublish'),revision,id,kind:homeKind,visible:z.boolean()}).strict(),
  z.object({action:z.literal('contentFaqRead')}).strict(),
  z.object({action:z.literal('contentFaqCreate'),revision,id,copy}).strict(),
  z.object({action:z.literal('contentFaqEdit'),revision,id,copy}).strict(),
@@ -13,3 +17,5 @@ export type ContentAction=z.infer<typeof contentActionSchema>;
 export type FaqRow=z.infer<typeof faqSchema>;
 
 export type ZodiacRow=Pick<z.infer<typeof zodiacSchema>,'id'|'name'|'period'|'description'|'stone'>;
+
+export type HomeRow=Pick<z.infer<typeof slideSchema>,'id'|'title'|'description'|'visible'>&{kind:'slide'|'section'};
