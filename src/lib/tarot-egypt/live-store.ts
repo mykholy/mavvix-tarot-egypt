@@ -224,6 +224,14 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='contentHomeReorder'){
+   const records=a.kind==='slide'?config.slides:config.blocks;
+   if(a.ids.length!==records.length||a.ids.some(id=>!records.some(row=>row.id===id)))return {error:'invalid'};
+   if(a.kind==='slide')config.slides=a.ids.map(id=>config.slides.find(row=>row.id===id)!);
+   else config.blocks=a.ids.map(id=>config.blocks.find(row=>row.id===id)!);
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.kind);return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='contentHomeTextEdit'||a.action==='contentHomePublish'){
    const row=(a.kind==='slide'?config.slides:config.blocks).find(x=>x.id===a.id);if(!row)return {error:'notFound'};
    if(a.action==='contentHomeTextEdit')Object.assign(row,a.copy);else row.visible=a.visible;

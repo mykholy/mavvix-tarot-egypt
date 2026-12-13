@@ -4,6 +4,7 @@ const revision=z.number().int().nonnegative(),id=faqSchema.shape.id,copy=faqSche
 const homeKind=z.enum(['slide','section']);
 export const contentActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('contentHomeRead')}).strict(),
+ z.object({action:z.literal('contentHomeReorder'),revision,kind:homeKind,ids:z.array(id).max(100).refine(ids=>new Set(ids).size===ids.length)}).strict(),
  z.object({action:z.literal('contentHomeTextEdit'),revision,id,kind:homeKind,copy:blockSchema.pick({title:true,description:true}).strict()}).strict(),
  z.object({action:z.literal('contentHomePublish'),revision,id,kind:homeKind,visible:z.boolean()}).strict(),
  z.object({action:z.literal('contentArticleRead')}).strict(),
