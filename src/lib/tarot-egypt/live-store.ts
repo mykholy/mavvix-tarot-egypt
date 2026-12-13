@@ -22,6 +22,7 @@ import type {MediaAction,MediaListing} from './media-model';
 import {ensureReviewTables,reviewAction} from './review-store';
 import type {ReviewAction} from './review-model';
 import {pricePromotion} from './promotion-model';
+import {isDeepStrictEqual} from 'node:util';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,chmodSync,readFileSync} from 'node:fs';
 import {dirname,resolve,isAbsolute} from 'node:path';
@@ -236,11 +237,46 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  });
 }
 
+// Reconstruct an allowed catalog from the old snapshot. Anything outside the
+// explicit field grants (including identity, media and variant structure) is denied.
+function restrictedCsvAllowed(before:LiveConfig['products'],after:LiveConfig['products'],actor:AdminActor){
+ if(before.length!==after.length)return false;
+ const allowed=structuredClone(before);
+ for(const next of after){
+  const old=allowed.find(p=>p.id===next.id);if(!old)return false;
+  if(actorCanCapability(actor,'catalogProductEdit')){old.name=next.name;old.description=next.description;old.category=next.category;}
+  if(!old.variations&&!next.variations){
+   if(actorCanCapability(actor,'catalogProductPrice'))old.price=next.price;
+   if(actorCanCapability(actor,'catalogProductStock'))old.stock=next.stock;
+  }
+  if(actorCanCapability(actor,'catalogProductPublish'))old.visible=next.visible;
+  for(const v of next.variations?.items??[]){
+   const original=old.variations?.items.find(x=>x.id===v.id);if(!original)return false;
+   if(actorCanCapability(actor,'catalogProductVariantPrice'))original.price=v.price;
+   if(actorCanCapability(actor,'catalogProductVariantStock'))original.stock=v.stock;
+   if(actorCanCapability(actor,'catalogProductVariantPublish'))original.visible=v.visible;
+  }
+ }
+ return isDeepStrictEqual(allowed,after);
+}
+const csvPreviewToken=(revision:number,csv:string,mode:string)=>hash(JSON.stringify([revision,mode,csv]));
 export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='catalogProductCsvExport')return transaction(d=>{
   const {revision,config}=read(d);
   try{const csv=exportCatalogCsv(config.products);recordAudit(d,actor,a.action,'catalog');return {revision,csv};}catch{return {error:'csvExportReviewRequired'};}
+ });
+ if(a.action==='catalogProductCsvApply')return transaction(d=>{
+  const current=read(d);if(current.revision!==a.revision||csvPreviewToken(a.revision,a.csv,a.mode)!==a.token)return {error:'conflict'};
+  try{
+   const plan=planCatalogImport(a.csv,current.config.products,a.mode);
+   if(!plan.ok||!plan.products||!plan.changes.length)return {error:'invalidCsv'};
+   const parsed=configSchema.safeParse({...current.config,products:plan.products});if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   if(!restrictedCsvAllowed(current.config.products,parsed.data.products,actor))return {error:'forbidden'};
+   if(isDeepStrictEqual(current.config.products,parsed.data.products))return {ok:true,revision:current.revision};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'catalog');
+   return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }catch{return {error:'invalidCsv'};}
  });
  if(a.action==='catalogProductCsvPreview'){
   const {revision,config}=read();
@@ -248,7 +284,8 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    const plan=planCatalogImport(a.csv,config.products,a.mode);
    const checked=plan.ok&&plan.products?configSchema.safeParse({...config,products:plan.products}):null;
    const errors=[...plan.errors,...(checked&&!checked.success?checked.error.issues.map(i=>({record:0,message:i.path.join('.')+': '+i.message})):[])];
-   return {revision,ok:plan.ok&&!!checked?.success,errors:errors.slice(0,100),errorCount:errors.length,changes:plan.changes.slice(0,100),changeCount:plan.changes.length};
+   const canApply=actorCanCapability(actor,'catalogProductCsvApply')&&a.mode==='update'&&!!checked?.success&&plan.changes.length>0&&restrictedCsvAllowed(config.products,checked.data.products,actor);
+   return {revision,canApply,token:csvPreviewToken(revision,a.csv,a.mode),ok:plan.ok&&!!checked?.success,errors:errors.slice(0,100),errorCount:errors.length,changes:plan.changes.slice(0,100),changeCount:plan.changes.length};
   }catch{return {error:'invalidCsv'};}
  }
  if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
