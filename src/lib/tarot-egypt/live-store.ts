@@ -12,6 +12,7 @@ import {ensureCustomerTables,customerActor,customerAccount} from './customer-acc
 import type {CustomerAccountAction} from './customer-account-model';
 import {richImages} from './rich-content';
 import {wysiwygImages,legacyToEditor} from './wysiwyg-model';
+import type {ScopedSettingsAction} from './scoped-settings-model';
 import {marketingImages} from './marketing-model';
 import {campaignImages} from './campaign-model';
 import {shippingFor} from './shipping-model';
@@ -217,6 +218,20 @@ export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.action==='marketingPromotionEngine'?'promotion-engine':'rule'in a?a.rule.id:a.id);
   return 'error'in result?result:{ok:true,revision:current.revision+1};
+ });
+}
+
+export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
+ if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='settingsContactRead'){const {revision,config}=read();return {revision,copy:{phone:config.phone,email:config.email,address:config.address}};}
+ if(a.action==='settingsShippingRead'){const {revision,config}=read();return {revision,copy:{shipping:config.shipping,shippingEnabled:config.shippingEnabled,shippingZones:config.shippingZones}};}
+ return transaction(d=>{
+  const current=read(d);if(current.revision!==a.revision)return {error:'conflict'};
+  const config=structuredClone(current.config);
+  if(a.action==='settingsContactEdit'){config.phone=a.copy.phone;config.email=a.copy.email;config.address=a.copy.address;}
+  else {config.shipping=a.copy.shipping;config.shippingEnabled=a.copy.shippingEnabled;config.shippingZones=a.copy.shippingZones;}
+  const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.action==='settingsContactEdit'?'public-contact':'shipping');return 'error'in result?result:{ok:true,revision:current.revision+1};
  });
 }
 
