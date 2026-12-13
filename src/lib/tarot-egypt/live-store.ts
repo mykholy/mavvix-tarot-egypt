@@ -247,7 +247,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
   try{
    const plan=planCatalogImport(a.csv,config.products,a.mode);
    const checked=plan.ok&&plan.products?configSchema.safeParse({...config,products:plan.products}):null;
-   const errors=[...plan.errors,...(checked&&!checked.success?validationIssues(checked.error).map(i=>({record:0,message:i.path.join('.')+': '+i.message})):[])];
+   const errors=[...plan.errors,...(checked&&!checked.success?checked.error.issues.map(i=>({record:0,message:i.path.join('.')+': '+i.message})):[])];
    return {revision,ok:plan.ok&&!!checked?.success,errors:errors.slice(0,100),errorCount:errors.length,changes:plan.changes.slice(0,100),changeCount:plan.changes.length};
   }catch{return {error:'invalidCsv'};}
  }
@@ -310,6 +310,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=?').get(a.reference);if(!row)return {error:'notFound'};
  const record=rowRecord(row);
  if(a.action==='paymentStatus'){
+  if(!actor||!actorCanAction(actor,a.action,a.reference,a.status))return {error:'forbidden'};
   if(record.kind!=='order'||record.payload.refundedAmount||record.status==='cancelled'||(a.status==='verified'&&(record.status==='pending'||typeof record.payload.total!=='number')))return {error:'paymentTransition'};
   const now=new Date().toISOString();const payload={...record.payload,paymentStatus:a.status,paymentVerifiedAt:a.status==='verified'?now:null};d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify(payload),now,a.reference);reconcileLoyalty(d,a.reference,now);recordAudit(d,actor,'payment:'+a.status,a.reference);return {ok:true};
  }
