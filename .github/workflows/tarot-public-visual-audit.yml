@@ -34,6 +34,8 @@ jobs:
           npm install --prefix /tmp/tarot-qa --no-save --no-package-lock playwright@1.58.2
           /tmp/tarot-qa/node_modules/.bin/playwright install --with-deps chromium
       - name: Capture deployed public pages
+        env:
+          TAROT_QA_EDGE_TOKEN: ${{ secrets.TAROT_QA_EDGE_TOKEN }}
         run: node scripts/tarot-public-visual-audit.mjs
       - name: Upload screenshots and report even on failure
         if: always()
