@@ -6,8 +6,13 @@ export const articleDraftSchema=articleSchema.pick({id:true,title:true,category:
 export type ArticleDraft=z.infer<typeof articleDraftSchema>;
 export const articleBodySchema=articleSchema.pick({body:true,wysiwygBody:true}).strict();
 export type ArticleBody=z.infer<typeof articleBodySchema>&Pick<z.infer<typeof articleSchema>,'richBody'>;
+export const homeDraftSchema=blockSchema.pick({id:true,title:true,description:true}).strict();
+export type HomeDraft=z.infer<typeof homeDraftSchema>;
 export const contentActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('contentHomeRead')}).strict(),
+ z.object({action:z.literal('contentHomeCreate'),revision,kind:homeKind,draft:homeDraftSchema}).strict(),
+ z.object({action:z.literal('contentHomeDelete'),revision,kind:homeKind,id}).strict(),
+ z.object({action:z.literal('contentHomeMediaEdit'),revision,kind:homeKind,id,image:slideSchema.shape.image}).strict(),
  z.object({action:z.literal('contentHomeReorder'),revision,kind:homeKind,ids:z.array(id).max(100).refine(ids=>new Set(ids).size===ids.length)}).strict(),
  z.object({action:z.literal('contentHomeTextEdit'),revision,id,kind:homeKind,copy:blockSchema.pick({title:true,description:true}).strict()}).strict(),
  z.object({action:z.literal('contentHomePublish'),revision,id,kind:homeKind,visible:z.boolean()}).strict(),
@@ -33,4 +38,4 @@ export type ZodiacRow=Pick<z.infer<typeof zodiacSchema>,'id'|'name'|'period'|'de
 
 export type ArticleRow=Pick<z.infer<typeof articleSchema>,'id'|'title'|'excerpt'|'category'|'visible'|'image'>;
 
-export type HomeRow=Pick<z.infer<typeof slideSchema>,'id'|'title'|'description'|'visible'>&{kind:'slide'|'section'};
+export type HomeRow=Pick<z.infer<typeof slideSchema>,'id'|'title'|'description'|'visible'|'image'>&{kind:'slide'|'section'};
