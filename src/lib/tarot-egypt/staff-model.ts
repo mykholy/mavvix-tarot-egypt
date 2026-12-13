@@ -33,6 +33,7 @@ export function actorCanAction(actor:AdminActor,action:string,reference?:string,
  if(reference?.startsWith('TE-B-')&&action==='status')return actorCanCapability(actor,bookingStatusCapability(status));
  if(reference?.startsWith('TE-O-')&&['shipmentRead','refundRead','refundRecord'].includes(action))return actorCanCapability(actor,action);
  if(reference?.startsWith('TE-O-')&&action==='shipmentRecord')return actorCanCapability(actor,shipmentStatusCapability(status));
+ if(actor.customRole&&action==='paymentStatus'&&reference?.startsWith('TE-O-'))return customRoleCan(actor.customRole,'paymentStatus')||customRoleCan(actor.customRole,status==='verified'?'paymentVerify':status==='pending'?'paymentReverse':'');
  if(actor.customRole&&action==='status'&&reference?.startsWith('TE-O-'))return customRoleCan(actor.customRole,'status')||customRoleCan(actor.customRole,orderStatusCapability(status));
  if(actor.customRole)return !!reference?.startsWith('TE-O-')&&['status','orderDetails','orderNote','customerTag','paymentStatus'].includes(action)&&customRoleCan(actor.customRole,action);
  return staffCan(actor.role,action,reference,actor.permissions);
