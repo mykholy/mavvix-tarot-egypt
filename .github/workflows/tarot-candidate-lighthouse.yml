@@ -7,6 +7,10 @@ on:
     paths:
       - '.github/workflows/tarot-candidate-lighthouse.yml'
       - 'scripts/tarot-candidate-lighthouse.mjs'
+      - 'src/components/tarot-egypt/**'
+      - 'src/app/**'
+      - 'src/styles/**'
+      - 'src/proxy.ts'
 
 permissions:
   contents: read
