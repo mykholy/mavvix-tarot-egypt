@@ -25,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:media
+      - run: node --test scripts/tarot-image-optimization.test.mjs
       - run: npm run typecheck
       - run: npm run build
       - run: npm run test:db
