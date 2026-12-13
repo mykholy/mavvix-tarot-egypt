@@ -11,20 +11,47 @@ const key=path=>path.slice(1).replaceAll('/','-')+'-'+createHash('sha256').updat
 const results=[];
 let browser;
 let discoveryError='';
+const preflight=[];
+let sitemapRoutes=0;
+let fatalError='';
 await mkdir(join(out,'screenshots'),{recursive:true});
 try {
  const {chromium}=await import(pathToFileURL(join(process.env.MAVVIX_TAROT_QA_PACKAGES||'/tmp/tarot-qa','node_modules/playwright/index.mjs')).href);
- const response=await fetch(origin+'/sitemap.xml',{redirect:'error',signal:AbortSignal.timeout(20000)});
- if(!response.ok)throw Error('Sitemap HTTP '+response.status);
- const xml=await response.text();
- const paths=new Set();
- for(const match of xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)){
-  const url=new URL(match[1].replaceAll('&amp;','&'));
-  if(url.origin!==origin||url.search||url.hash||!safePath.test(url.pathname)||url.pathname.endsWith('/admin'))throw Error('Unexpected sitemap URL; review allowlist or canonical origin');
-  paths.add(url.pathname);
+ async function probe(path){
+  const row={path,status:null,contentType:null,server:null,edgeChallenge:false};
+  let response;
+  try{
+   response=await fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(15000),headers:{Accept:path==='/sitemap.xml'?'application/xml,text/xml':'text/html'}});
+   row.status=response.status;
+   row.contentType=(response.headers.get('content-type')||'').split(';')[0];
+   row.server=(response.headers.get('server')||'').slice(0,80);
+   row.edgeChallenge=response.headers.get('cf-mitigated')==='challenge';
+   return {row,response};
+  }catch{row.error='Network or TLS error';return {row,response:null};}
+  finally{preflight.push(row);console.log('PREFLIGHT '+path+' '+(row.status??row.error)+' '+(row.server||'')+(row.edgeChallenge?' edge challenge':''));}
  }
- if(!paths.size||!paths.has('/ar')||!paths.has('/en'))throw Error('Empty or incomplete bilingual sitemap');
- if(paths.size>300)throw Error('Sitemap exceeds 300-route safety cap; split audit before rerunning');
+ // A denied sitemap must not be reported as a successful reduced-scope audit.
+ // Check only a small number of public URLs before stopping on a blocked origin.
+ const homes=await Promise.all(['/ar','/en'].map(probe));
+ for(const home of homes)await home.response?.body?.cancel();
+ const paths=new Set();
+ const sitemap=await probe('/sitemap.xml');
+ try{
+  if(!sitemap.response?.ok)throw Error('Sitemap HTTP '+(sitemap.row.status??'network error'));
+  if(!['application/xml','text/xml'].includes(sitemap.row.contentType))throw Error('Sitemap returned non-XML response');
+  const xml=await sitemap.response.text();
+  const discovered=new Set();
+  for(const match of xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)){
+   const url=new URL(match[1].replaceAll('&amp;','&'));
+   if(url.origin!==origin||url.search||url.hash||!safePath.test(url.pathname)||url.pathname.endsWith('/admin'))throw Error('Unexpected sitemap URL; review allowlist or canonical origin');
+   discovered.add(url.pathname);
+  }
+  if(!discovered.size||!discovered.has('/ar')||!discovered.has('/en'))throw Error('Empty or incomplete bilingual sitemap');
+  if(discovered.size>300)throw Error('Sitemap exceeds 300-route safety cap; split audit before rerunning');
+  for(const path of discovered)paths.add(path);
+  sitemapRoutes=paths.size;
+ }catch(e){discoveryError=e instanceof Error?e.message.slice(0,200):'Sitemap discovery failed';console.error(discoveryError);await sitemap.response?.body?.cancel().catch(()=>{});}
+ if(homes.every(h=>h.row.status!==200))throw Error('Neither localized homepage passed HTTP preflight; stop without repeated requests. Verify authorized runner access and deployment.');
  const corePaths=new Set(['ar','en'].flatMap(lang=>core.map(p=>'/'+lang+p)));
  const all=[...new Set([...corePaths,...paths])].sort();
  const tasks=all.flatMap(path=>(corePaths.has(path)?[320,390,768,1440]:[390,1440]).map(width=>({path,width})));
@@ -88,12 +115,12 @@ try {
   }
  }
  await Promise.all([worker(),worker()]);
-}catch(e){discoveryError=e instanceof Error?e.message.slice(0,200):'Discovery failed';console.error(discoveryError);}
+}catch(e){fatalError=e instanceof Error?e.message.slice(0,200):'Audit failed';console.error(fatalError);}
 finally{await browser?.close().catch(()=>{});}
 results.sort((a,b)=>a.path.localeCompare(b.path)||a.width-b.width);
 const failures=results.filter(r=>r.errors.length);
-await writeFile(join(out,'report.json'),JSON.stringify({origin,scope:'Anonymous, read-only public audit; external traffic and non-GET/HEAD requests blocked. No authenticated customer or owner data. Timings are not Lighthouse scores.',discoveryError,total:results.length,failed:failures.length,results},null,2));
-const summary=['# Public live visual audit','','Origin: '+origin,'','Checks: '+results.length,'Failures: '+failures.length,'Screenshots: '+results.filter(r=>r.screenshot).length,'','No authenticated data or write actions. External requests blocked. This is not human visual sign-off or Lighthouse.','',...(discoveryError?['Discovery failed: '+discoveryError]:[]),...failures.map(r=>'- '+r.path+' '+r.width+'px: '+r.errors.join('; '))].join('\n');
+await writeFile(join(out,'report.json'),JSON.stringify({origin,scope:'Anonymous, read-only public audit; external traffic and non-GET/HEAD requests blocked. No authenticated customer or owner data. Timings are not Lighthouse scores.',preflight,sitemapRoutes,discoveryError,fatalError,total:results.length,failed:failures.length,results},null,2));
+const summary=['# Public live visual audit','','Origin: '+origin,'','Sitemap routes: '+sitemapRoutes,'Checks: '+results.length,'Failures: '+failures.length,'Screenshots: '+results.filter(r=>r.screenshot).length,'','No authenticated data or write actions. External requests blocked. This is not human visual sign-off or Lighthouse.','',...preflight.map(r=>'- Preflight '+r.path+': '+(r.status??r.error)+(r.edgeChallenge?' (edge challenge)':'')),...(discoveryError?['Discovery failed: '+discoveryError]:[]),...(fatalError?['Audit stopped: '+fatalError]:[]),...failures.map(r=>'- '+r.path+' '+r.width+'px: '+r.errors.join('; '))].join('\n');
 await writeFile(join(out,'summary.md'),summary+'\n');
 if(process.env.GITHUB_STEP_SUMMARY)await import('node:fs/promises').then(fs=>fs.appendFile(process.env.GITHUB_STEP_SUMMARY,summary+'\n'));
-if(discoveryError||failures.length||!results.length)process.exitCode=1;
+if(discoveryError||fatalError||failures.length||!results.length)process.exitCode=1;
