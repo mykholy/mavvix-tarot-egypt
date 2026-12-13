@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {customerAccountSchema} from '@/lib/tarot-egypt/customer-account-model';
 import {CUSTOMER_COOKIE} from '@/lib/tarot-egypt/customer-account-store';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
-import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews,manageMedia,manageRecovery,getCustomerActor,manageCustomerAccount,manageScopedCatalog,manageScopedContent,manageScopedMarketing} from '@/lib/tarot-egypt/live-store';
+import {liveEnabled,adminActor,adminLogin,adminLogout,ADMIN_COOKIE,mutatePublic,mutateAdmin,manageStaff,manageReviews,manageMedia,manageRecovery,getCustomerActor,manageCustomerAccount,manageScopedCatalog,manageScopedContent,manageScopedMarketing,manageScopedSettings} from '@/lib/tarot-egypt/live-store';
 import {publicActionSchema,adminActionSchema} from '@/lib/tarot-egypt/live-model';
 import {z} from 'zod';
 import {validationIssues} from '@/lib/tarot-egypt/field-validation';
@@ -11,6 +11,7 @@ import {mediaActionSchema} from '@/lib/tarot-egypt/media-model';
 import {reviewActionSchema} from '@/lib/tarot-egypt/review-model';
 import {scopedMarketingSchema} from '@/lib/tarot-egypt/scoped-marketing-model';
 import {contentActionSchema} from '@/lib/tarot-egypt/scoped-content-model';
+import {scopedSettingsSchema} from '@/lib/tarot-egypt/scoped-settings-model';
 import {catalogActionSchema} from '@/lib/tarot-egypt/scoped-catalog-model';
 import {staffActionSchema,actorCanAction,actorCanReadOrders,actorCanCapability,reviewCapability} from '@/lib/tarot-egypt/staff-model';
 export const runtime='nodejs';
@@ -40,6 +41,8 @@ export async function POST(request:NextRequest){
  const review=reviewActionSchema.safeParse(raw);if(review.success){const a=review.data;let actor;if(a.action==='reviewsModerateList'||a.action==='reviewModerate'){actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,reviewCapability(a.action,a.status)))return json({error:'forbidden'},403);}else if(!checkRateLimit('tarot-reviews:'+a.action+':'+key,a.action==='reviewSubmit'?5:120).allowed)return json({error:'rateLimit'},429);const result=manageReviews(a,actor??undefined);return json(result,'error'in result?result.error==='notFound'?404:409:200);}
  const scopedMarketing=scopedMarketingSchema.safeParse(raw);if(scopedMarketing.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,scopedMarketing.data.action))return json({error:'forbidden'},403);const result=manageScopedMarketing(scopedMarketing.data,actor);return json(result,'error'in result?result.error==='invalid'?422:result.error==='notFound'?404:409:200);}
  if(typeof action==='string'&&action.startsWith('marketingPromotion')){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,action))return json({error:'forbidden'},403);if(!scopedMarketing.success)return json({error:'invalid',issues:validationIssues(scopedMarketing.error)},422);}
+ const settings=scopedSettingsSchema.safeParse(raw);if(settings.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,settings.data.action))return json({error:'forbidden'},403);const result=manageScopedSettings(settings.data,actor);return json(result,'error'in result?result.error==='invalid'?422:409:200);}
+ if(typeof action==='string'&&(action.startsWith('settingsContact')||action.startsWith('settingsShipping'))){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,action))return json({error:'forbidden'},403);return json({error:'invalid'},422);}
  const content=contentActionSchema.safeParse(raw);if(content.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,content.data.action))return json({error:'forbidden'},403);const result=manageScopedContent(content.data,actor);return json(result,'error'in result?result.error==='invalid'?422:result.error==='notFound'?404:409:200);}
  if(typeof action==='string'&&(action.startsWith('contentFaq')||action.startsWith('contentZodiac')||action.startsWith('contentArticle')||action.startsWith('contentHome'))){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,action))return json({error:'forbidden'},403);if(!content.success)return json({error:'invalid',issues:validationIssues(content.error)},422);}
  const catalog=catalogActionSchema.safeParse(raw);if(catalog.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,catalog.data.action))return json({error:'forbidden'},403);const result=manageScopedCatalog(catalog.data,actor);return json(result,'error'in result?result.error==='forbidden'?403:result.error==='invalid'?422:result.error==='notFound'?404:409:200);}

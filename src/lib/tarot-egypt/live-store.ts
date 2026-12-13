@@ -12,6 +12,7 @@ import {ensureCustomerTables,customerActor,customerAccount} from './customer-acc
 import type {CustomerAccountAction} from './customer-account-model';
 import {richImages} from './rich-content';
 import {wysiwygImages,legacyToEditor} from './wysiwyg-model';
+import type {ScopedSettingsAction} from './scoped-settings-model';
 import {marketingImages} from './marketing-model';
 import {campaignImages} from './campaign-model';
 import {shippingFor} from './shipping-model';
@@ -220,16 +221,46 @@ export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
  });
 }
 
+export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
+ if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='settingsContactRead'){const {revision,config}=read();return {revision,copy:{phone:config.phone,email:config.email,address:config.address}};}
+ if(a.action==='settingsShippingRead'){const {revision,config}=read();return {revision,copy:{shipping:config.shipping,shippingEnabled:config.shippingEnabled,shippingZones:config.shippingZones}};}
+ return transaction(d=>{
+  const current=read(d);if(current.revision!==a.revision)return {error:'conflict'};
+  const config=structuredClone(current.config);
+  if(a.action==='settingsContactEdit'){config.phone=a.copy.phone;config.email=a.copy.email;config.address=a.copy.address;}
+  else {config.shipping=a.copy.shipping;config.shippingEnabled=a.copy.shippingEnabled;config.shippingZones=a.copy.shippingZones;}
+  const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.action==='settingsContactEdit'?'public-contact':'shipping');return 'error'in result?result:{ok:true,revision:current.revision+1};
+ });
+}
+
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
  if(a.action==='contentArticleBodyRead'){const {revision,config}=read();const row=config.articles?.find(x=>x.id===a.id);if(!row)return {error:'notFound'};return {revision,body:{body:row.body,wysiwygBody:row.wysiwygBody,richBody:row.richBody}};}
- if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...config.slides.map(({id,title,description,visible})=>({id,title,description,visible,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible})=>({id,title,description,visible,kind:'section' as const}))]};}
+ if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...config.slides.map(({id,title,description,visible,image})=>({id,title,description,visible,image,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible,image})=>({id,title,description,visible,image:image??null,kind:'section' as const}))]};}
  if(a.action==='contentZodiacRead'){const {revision,config}=read();return {revision,rows:(config.zodiac??[]).map(({id,name,period,description,stone})=>({id,name,period,description,stone}))};}
  if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='contentHomeCreate'||a.action==='contentHomeDelete'||a.action==='contentHomeMediaEdit'){
+   const records=a.kind==='slide'?config.slides:config.blocks;
+   // Built-in route content is managed by the owner; new scoped sections use custom IDs.
+   const reserved=new Set(['collections','featured','story','gifts','services','tools','guide','social','faq','promise','gift-occasions','journal','contact','tracking']);
+   if(a.action==='contentHomeCreate'){
+    if(records.some(x=>x.id===a.draft.id)||(a.kind==='section'&&reserved.has(a.draft.id)))return {error:'duplicate'};
+    if(a.kind==='slide')config.slides.push({...a.draft,visible:false,image:null,art:'hero-01',cta:{ar:'تصفح المتجر',en:'Explore shop'},route:'shop'});
+    else config.blocks.push({...a.draft,visible:false,image:null});
+   }else{
+    const row=records.find(x=>x.id===a.id);if(!row)return {error:'notFound'};
+    if(a.action==='contentHomeDelete'){if(row.visible||(a.kind==='section'&&reserved.has(a.id)))return {error:'conflict'};if(a.kind==='slide')config.slides=config.slides.filter(x=>x.id!==a.id);else config.blocks=config.blocks.filter(x=>x.id!==a.id);}
+    else {if(a.image&&a.image!==row.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(a.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(a.image)))return {error:'invalid'};row.image=a.image;}
+   }
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.kind+'/'+('draft'in a?a.draft.id:a.id));return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='contentHomeReorder'){
    const records=a.kind==='slide'?config.slides:config.blocks;
    if(a.ids.length!==records.length||a.ids.some(id=>!records.some(row=>row.id===id)))return {error:'invalid'};
