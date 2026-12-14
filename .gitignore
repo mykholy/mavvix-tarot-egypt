@@ -20,3 +20,6 @@ backups/
 *.key
 *.p12
 *.pfx
+
+# Generated at npm prebuild/predev; original artwork is tracked.
+/public/assets/tarot-egypt/generated/responsive/
