@@ -66,7 +66,7 @@ try {
  async function worker(){
   while(cursor<tasks.length){
    const {path,width}=tasks[cursor++];
-   const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,blockedRequestKinds:[],screenshot:null};
+   const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,blockedTelemetry:0,mockedGuestReads:0,blockedRequestKinds:[],screenshot:null,segments:[]};
    let ctx,page;
    try{
     ctx=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',locale:path.startsWith('/ar')?'ar-EG':'en-US'});
@@ -74,9 +74,16 @@ try {
      const request=route.request(),url=new URL(request.url());
      if(url.origin!==origin){row.blockedExternal++;return route.abort('blockedbyclient');}
      if(!['GET','HEAD'].includes(request.method())){
+      // Never send non-GET/HEAD requests to production. Cloudflare RUM is a known telemetry beacon.
+      if(request.method()==='POST'&&url.pathname==='/cdn-cgi/rum'){row.blockedTelemetry++;return route.abort('blockedbyclient');}
+      // Reproduce the anonymous account response locally; no live account history is requested.
+      if(request.method()==='POST'&&url.pathname==='/api/tarot-egypt'&&/^\/(ar|en)\/account$/.test(path)){
+       let body;try{body=request.postDataJSON()}catch{}
+       if(body&&body.action==='customerHistory'&&body.page===1&&Object.keys(body).length===2){row.mockedGuestReads++;return route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'unauthorized'})});}
+      }
       row.blockedWrites++;
       // Record only a known endpoint category and method; never save bodies, cookies, query strings, or user input.
-      const endpoint=url.pathname==='/api/tarot-egypt'?'commerce-api':url.pathname==='/api/tarot-egypt/concierge'?'concierge-api':url.pathname.startsWith('/api/')?'other-api':'other-same-origin';
+      const endpoint=url.pathname==='/api/tarot-egypt'?'commerce-api':url.pathname==='/api/tarot-egypt/concierge'?'concierge-api':url.pathname.startsWith('/api/')?'other-api':url.pathname.startsWith('/cdn-cgi/')?'other-cloudflare-endpoint':'other-same-origin';
       const kind=request.method()+' '+endpoint;
       if(!row.blockedRequestKinds.includes(kind))row.blockedRequestKinds.push(kind);
       return route.abort('blockedbyclient');
@@ -93,7 +100,7 @@ try {
     page.on('pageerror',()=>row.errors.push('uncaught JavaScript error'));
     page.on('response',res=>{
      const url=new URL(res.url());
-     if(url.origin===origin&&res.status()>=400&&['document','script','stylesheet','image','font','fetch','xhr'].includes(res.request().resourceType()))row.errors.push('HTTP '+res.status()+' '+res.request().resourceType());
+     if(url.origin===origin&&res.status()>=400&&!(row.mockedGuestReads&&res.status()===401&&url.pathname==='/api/tarot-egypt')&&['document','script','stylesheet','image','font','fetch','xhr'].includes(res.request().resourceType()))row.errors.push('HTTP '+res.status()+' '+res.request().resourceType());
     });
     const nav=await page.goto(origin+path,{waitUntil:'load',timeout:25000});
     row.status=nav?.status()??null;
@@ -106,9 +113,10 @@ try {
     await page.locator('main').first().waitFor({state:'visible',timeout:12000});
     await page.evaluate(()=>Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,4000))]));
     const height=await page.evaluate(()=>document.documentElement.scrollHeight);
-    if(height>18000)row.errors.push('Page exceeds full-page capture budget');
+    const captureLimit=60000;
+    if(height>captureLimit)row.errors.push('Page exceeds segmented capture safety cap');
     await page.evaluate(async()=>{
-     const limit=Math.min(document.documentElement.scrollHeight,18000);
+     const limit=Math.min(document.documentElement.scrollHeight,60000);
      for(let y=0;y<limit;y+=700){window.scrollTo(0,y);await new Promise(r=>setTimeout(r,65));}
      window.scrollTo(0,0);
      await Promise.race([Promise.allSettled([...document.images].filter(i=>i.getBoundingClientRect().width>0).map(i=>i.decode())),new Promise(r=>setTimeout(r,2500))]);
@@ -128,8 +136,18 @@ try {
     row.loadMs=facts.loadMs;
     if(row.blockedWrites)row.errors.push('Unexpected non-GET requests blocked; inspect public behavior: '+row.blockedRequestKinds.join(', '));
     const file=key(path)+'-'+width+'.png';
-    await page.screenshot({path:join(out,'screenshots',file),fullPage:height<=18000,animations:'disabled',caret:'hide',timeout:15000});
-    row.screenshot='screenshots/'+file;
+    if(height<=18000){
+     await page.screenshot({path:join(out,'screenshots',file),fullPage:true,animations:'disabled',caret:'hide',timeout:15000});
+     row.screenshot='screenshots/'+file;
+    }else{
+     // Overlapping document clips preserve the whole long page within the bounded capture budget.
+     for(let y=0;y<Math.min(height,captureLimit);y+=7900){
+      const segment=key(path)+'-'+width+'-y'+y+'.png';
+      await page.screenshot({path:join(out,'screenshots',segment),clip:{x:0,y,width,height:Math.min(8000,height-y)},animations:'disabled',caret:'hide',timeout:20000});
+      row.segments.push('screenshots/'+segment);
+     }
+     row.screenshot=row.segments[0]??null;
+    }
    }catch(e){
     row.errors.push(e instanceof Error?e.message.split('\n')[0].slice(0,200):'Audit error');
     // Preserve the original failure; capture only a rendered same-origin page.
@@ -149,8 +167,8 @@ try {
 finally{await browser?.close().catch(()=>{});}
 results.sort((a,b)=>a.path.localeCompare(b.path)||a.width-b.width);
 const failures=results.filter(r=>r.errors.length);
-await writeFile(join(out,'report.json'),JSON.stringify({origin,scope:'Anonymous, read-only public audit; external traffic and non-GET/HEAD requests blocked. No authenticated customer or owner data. Timings are not Lighthouse scores.',preflight,sitemapRoutes,discoveryError,fatalError,total:results.length,failed:failures.length,results},null,2));
-const summary=['# Public live visual audit','','Origin: '+origin,'','Sitemap routes: '+sitemapRoutes,'Checks: '+results.length,'Failures: '+failures.length,'Screenshots: '+results.filter(r=>r.screenshot).length,'','No authenticated data or write actions. External requests blocked. Optional authorized edge exception is not a representative performance benchmark. This is not human visual sign-off or Lighthouse.','',...preflight.map(r=>'- Preflight '+r.path+': '+(r.status??r.error)+(r.edgeChallenge?' (edge challenge)':'')),...(discoveryError?['Discovery failed: '+discoveryError]:[]),...(fatalError?['Audit stopped: '+fatalError]:[]),...failures.map(r=>'- '+r.path+' '+r.width+'px: '+r.errors.join('; '))].join('\n');
+await writeFile(join(out,'report.json'),JSON.stringify({origin,scope:'Anonymous, read-only public audit; external traffic and non-GET/HEAD requests blocked; known RUM suppressed and guest account history 401 simulated locally. No authenticated customer or owner data. Timings are not Lighthouse scores.',preflight,sitemapRoutes,discoveryError,fatalError,total:results.length,failed:failures.length,results},null,2));
+const summary=['# Public live visual audit','','Origin: '+origin,'','Sitemap routes: '+sitemapRoutes,'Checks: '+results.length,'Failures: '+failures.length,'Screenshots: '+results.filter(r=>r.screenshot).length,'','No authenticated data or write actions. External requests blocked. Known Cloudflare RUM suppressed; anonymous account history 401 mocked locally (not a live account test). Optional authorized edge exception is not a representative performance benchmark. This is not human visual sign-off or Lighthouse.','',...preflight.map(r=>'- Preflight '+r.path+': '+(r.status??r.error)+(r.edgeChallenge?' (edge challenge)':'')),...(discoveryError?['Discovery failed: '+discoveryError]:[]),...(fatalError?['Audit stopped: '+fatalError]:[]),...failures.map(r=>'- '+r.path+' '+r.width+'px: '+r.errors.join('; '))].join('\n');
 await writeFile(join(out,'summary.md'),summary+'\n');
 if(process.env.GITHUB_STEP_SUMMARY)await import('node:fs/promises').then(fs=>fs.appendFile(process.env.GITHUB_STEP_SUMMARY,summary+'\n'));
 if(discoveryError||fatalError||failures.length||!results.length)process.exitCode=1;
