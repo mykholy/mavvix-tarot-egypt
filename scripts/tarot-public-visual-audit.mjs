@@ -66,41 +66,54 @@ try {
  async function worker(){
   while(cursor<tasks.length){
    const {path,width}=tasks[cursor++];
-   const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,blockedTelemetry:0,publicReviewReads:0,mockedGuestReads:0,blockedRequestKinds:[],screenshot:null,segments:[]};
+   const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,blockedTelemetry:0,blockedEdgePosts:0,publicReviewReads:0,mockedGuestReads:0,blockedRequestKinds:[],screenshot:null,segments:[]};
    let ctx,page;
    try{
     ctx=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',locale:path.startsWith('/ar')?'ar-EG':'en-US'});
     await ctx.route('**/*',async route=>{
      const request=route.request(),url=new URL(request.url());
      if(url.origin!==origin){row.blockedExternal++;return route.abort('blockedbyclient');}
-     if(!['GET','HEAD'].includes(request.method())){
-      // Default deny non-GET/HEAD requests. Cloudflare RUM is a known telemetry beacon.
-      if(request.method()==='POST'&&url.pathname==='/cdn-cgi/rum'){row.blockedTelemetry++;return route.abort('blockedbyclient');}
-      // Reproduce the anonymous account response locally; no live account history is requested.
-      if(request.method()==='POST'&&url.pathname==='/api/tarot-egypt'&&/^\/(ar|en)\/account$/.test(path)){
+     const method=request.method();
+     const readMethod=['GET','HEAD'].includes(method);
+     if(!readMethod){
+      // Edge control-plane requests are never transmitted by this read-only
+      // audit. Count them separately; the actual HTML challenge/status remains
+      // a failure. This is not a test of Cloudflare challenge completion.
+      if(method==='POST'&&url.pathname.startsWith('/cdn-cgi/')){
+       if(/^\/cdn-cgi\/rum\/?$/.test(url.pathname))row.blockedTelemetry++;
+       else row.blockedEdgePosts++;
+       return route.abort('blockedbyclient');
+      }
+      if(method==='POST'&&url.pathname==='/api/tarot-egypt'&&!url.search&&/^\/(ar|en)\/account$/.test(path)){
        let body;try{body=request.postDataJSON()}catch{}
        if(body&&body.action==='customerHistory'&&body.page===1&&Object.keys(body).length===2){row.mockedGuestReads++;return route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'unauthorized'})});}
       }
-      // Permit only the audited public review SELECT for this product and first page.
-      // No checkout, review submission, account history, authenticated requests or other POSTs.
-      if(request.method()==='POST'&&url.pathname==='/api/tarot-egypt'&&!url.search&&/^\/(ar|en)\/products\/[a-z0-9-]+$/.test(path)){
+      let allowedReview=false;
+      if(method==='POST'&&url.pathname==='/api/tarot-egypt'&&!url.search&&/^\/(ar|en)\/products\/[a-z0-9-]+$/.test(path)){
        let body;try{body=request.postDataJSON()}catch{}
-       if(body&&body.action==='reviewsRead'&&body.productId===path.split('/').at(-1)&&body.page===1&&Object.keys(body).length===3){row.publicReviewReads++;return route.continue();}
+       allowedReview=!!body&&body.action==='reviewsRead'&&body.productId===path.split('/').at(-1)&&body.page===1&&Object.keys(body).length===3;
       }
-      row.blockedWrites++;
-      // Record only a known endpoint category and method; never save bodies, cookies, query strings, or user input.
-      const endpoint=url.pathname==='/api/tarot-egypt'?'commerce-api':url.pathname==='/api/tarot-egypt/concierge'?'concierge-api':url.pathname.startsWith('/api/')?'other-api':url.pathname.startsWith('/cdn-cgi/')?'other-cloudflare-endpoint':'other-same-origin';
-      const kind=request.method()+' '+endpoint;
-      if(!row.blockedRequestKinds.includes(kind))row.blockedRequestKinds.push(kind);
-      return route.abort('blockedbyclient');
+      if(!allowedReview){
+       row.blockedWrites++;
+       const endpoint=url.pathname==='/api/tarot-egypt'?'commerce-api':url.pathname==='/api/tarot-egypt/concierge'?'concierge-api':url.pathname.startsWith('/api/')?'other-api':'other-same-origin';
+       const kind=method+' '+endpoint;
+       if(!row.blockedRequestKinds.includes(kind))row.blockedRequestKinds.push(kind);
+       return route.abort('blockedbyclient');
+      }
+      row.publicReviewReads++;
      }
-     if(!qaToken)return route.continue();
-     // Explicitly avoid forwarding the credential through redirects. Each next
-     // browser request must independently pass the origin and method checks.
+     // All forwarded traffic uses the same no-redirect policy. Do not hand a
+     // redirect to Chromium, since redirected requests may bypass route().
      try{
-      const res=await route.fetch({headers:{...request.headers(),...edgeHeaders},maxRedirects:0,maxRetries:0,timeout:20000});
-      try{await route.fulfill({response:res});}finally{await res.dispose();}
-     }catch{await route.abort('failed').catch(()=>{});}
+      const res=await route.fetch({headers:{...request.headers(),...(readMethod?edgeHeaders:{})},maxRedirects:0,maxRetries:0,timeout:20000});
+      try{
+       if([300,301,302,303,305,307,308].includes(res.status())){
+        row.errors.push('Redirect blocked by public audit');
+        return await route.abort('blockedbyclient');
+       }
+       await route.fulfill({response:res});
+      }finally{await res.dispose();}
+     }catch{row.errors.push('Same-origin request failed');await route.abort('failed').catch(()=>{});}
     });
     page=await ctx.newPage();
     page.on('pageerror',()=>row.errors.push('uncaught JavaScript error'));
@@ -173,8 +186,8 @@ try {
 finally{await browser?.close().catch(()=>{});}
 results.sort((a,b)=>a.path.localeCompare(b.path)||a.width-b.width);
 const failures=results.filter(r=>r.errors.length);
-await writeFile(join(out,'report.json'),JSON.stringify({origin,scope:'Anonymous, read-only public audit; external traffic and all non-GET/HEAD requests blocked except the validated anonymous product reviewsRead action; known RUM suppressed and guest account history 401 simulated locally. No authenticated customer or owner data. Timings are not Lighthouse scores.',preflight,sitemapRoutes,discoveryError,fatalError,total:results.length,failed:failures.length,results},null,2));
-const summary=['# Public live visual audit','','Origin: '+origin,'','Sitemap routes: '+sitemapRoutes,'Checks: '+results.length,'Failures: '+failures.length,'Screenshots: '+results.filter(r=>r.screenshot).length,'','No authenticated data or write actions. External requests blocked. Known Cloudflare RUM suppressed; only the verified public product reviewsRead SELECT is permitted; anonymous account history 401 mocked locally (not a live account test). Optional authorized edge exception is not a representative performance benchmark. This is not human visual sign-off or Lighthouse.','',...preflight.map(r=>'- Preflight '+r.path+': '+(r.status??r.error)+(r.edgeChallenge?' (edge challenge)':'')),...(discoveryError?['Discovery failed: '+discoveryError]:[]),...(fatalError?['Audit stopped: '+fatalError]:[]),...failures.map(r=>'- '+r.path+' '+r.width+'px: '+r.errors.join('; '))].join('\n');
+await writeFile(join(out,'report.json'),JSON.stringify({origin,scope:'Anonymous, read-only public audit; external traffic and all non-GET/HEAD requests blocked except the validated anonymous product reviewsRead action; Cloudflare edge POSTs suppressed (edge challenge behavior not certified) and guest account history 401 simulated locally. No authenticated customer or owner data. Timings are not Lighthouse scores.',preflight,sitemapRoutes,discoveryError,fatalError,total:results.length,failed:failures.length,results},null,2));
+const summary=['# Public live visual audit','','Origin: '+origin,'','Sitemap routes: '+sitemapRoutes,'Checks: '+results.length,'Failures: '+failures.length,'Screenshots: '+results.filter(r=>r.screenshot).length,'','No authenticated data or write actions. External requests blocked. Cloudflare edge POSTs suppressed and counted, not an edge challenge test; only the verified public product reviewsRead SELECT is permitted; anonymous account history 401 mocked locally (not a live account test). Optional authorized edge exception is not a representative performance benchmark. This is not human visual sign-off or Lighthouse.','',...preflight.map(r=>'- Preflight '+r.path+': '+(r.status??r.error)+(r.edgeChallenge?' (edge challenge)':'')),...(discoveryError?['Discovery failed: '+discoveryError]:[]),...(fatalError?['Audit stopped: '+fatalError]:[]),...failures.map(r=>'- '+r.path+' '+r.width+'px: '+r.errors.join('; '))].join('\n');
 await writeFile(join(out,'summary.md'),summary+'\n');
 if(process.env.GITHUB_STEP_SUMMARY)await import('node:fs/promises').then(fs=>fs.appendFile(process.env.GITHUB_STEP_SUMMARY,summary+'\n'));
 if(discoveryError||fatalError||failures.length||!results.length)process.exitCode=1;
