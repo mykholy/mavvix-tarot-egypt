@@ -1,4 +1,7 @@
 import type {Lang} from './content';
+import manifest from '../../../public/assets/tarot-egypt/generated/manifest.json';
+const artWidths=[240,400,640,960,1280];
+export function responsiveArt(name:string){const item=(manifest as Record<string,{width:number;sha256:string}>)[name];if(!item)return undefined;return [...artWidths.filter(w=>w<item.width).map(w=>'/assets/tarot-egypt/generated/responsive/'+name+'-'+item.sha256.slice(0,12)+'-v1-'+w+'.webp '+w+'w'),asset(name)+' '+item.width+'w'].join(', ');}
 export const asset=(name:string)=>'/assets/tarot-egypt/generated/'+name+'.webp';
 export const exactGeneratedSkus=['TE-001','TE-003','TE-004','TE-005','TE-010','TE-014','TE-024','TE-035','TE-040'] as const;
 const exact=new Set<string>(exactGeneratedSkus);
