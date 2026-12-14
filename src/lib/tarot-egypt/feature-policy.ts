@@ -70,3 +70,7 @@ export function publicPathEnabled(flags:FeatureFlags,path:string){
  if(first==='campaigns')return flags.campaigns;
  return true;
 }
+
+// Pause new business if the management workflow needed to fulfill it is disabled.
+export const ordersEnabled=(flags:FeatureFlags)=>flags.orders&&flags.products;
+export const bookingsEnabled=(flags:FeatureFlags)=>flags.bookings&&flags.services&&flags.schedule;
