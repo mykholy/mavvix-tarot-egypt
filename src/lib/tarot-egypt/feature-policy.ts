@@ -61,6 +61,7 @@ export function actionFeature(action:unknown):FeatureKey|undefined{
  if(action.startsWith('settingsContact'))return 'settings';
  if(action.startsWith('marketingPromotion'))return 'promotions';
 }
+export function statusFeature(reference:unknown):FeatureKey|undefined{return typeof reference==='string'?reference.startsWith('TE-B-')?'bookings':reference.startsWith('TE-O-')?'orders':undefined:undefined;}
 export function publicPathEnabled(flags:FeatureFlags,path:string){
  const first=path.replace(/^\//,'').split('/')[0];
  if(first==='journal')return flags.articles;
