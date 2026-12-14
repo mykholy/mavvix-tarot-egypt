@@ -1,7 +1,7 @@
 import 'server-only';
 import {isDeepStrictEqual} from 'node:util';
 import {publicConfig,type LiveConfig} from './live-model';
-import {resolveFeatureFlags,type FeatureFlags} from './feature-policy';
+import {resolveFeatureFlags} from './feature-policy';
 export const featureFlags=()=>resolveFeatureFlags(process.env);
 const configKeys={loyalty:'loyalty',cartRecovery:'cartRecovery',productBundles:'productSets',campaigns:'campaigns',promotions:'promotions',marketingDisplay:'marketing'} as const;
 // Never persist this projection; saved data and existing financial records stay intact.
