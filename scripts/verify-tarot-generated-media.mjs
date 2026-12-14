@@ -23,3 +23,10 @@ for(const [name,meta] of Object.entries(manifest)){
 }
 assert.ok(totalBytes<=TOTAL_BUDGET,'Generated images exceed 4 MiB total budget');
 console.log('PASS all 35 generated WebP files, checksums, dimensions, manifest paths and byte budgets: '+totalBytes+' bytes');
+
+// Uploaded-media encoder: verify new narrow widths without touching production media or auth.
+const {resizeMediaImage,MEDIA_WIDTHS,cachedMediaImage}=await import('../src/lib/tarot-egypt/responsive-media.mjs');
+const source=await readFile(root+'/category-bracelets.webp');
+for(const width of [240,400,480]){assert.ok(MEDIA_WIDTHS.includes(width));const image=await resizeMediaImage(source,width);const meta=await sharp(image).metadata();assert.equal(meta.width,width);assert.equal(meta.height,width);assert.equal(meta.format,'webp');assert.ok(image.length<source.length);assert.deepEqual(await cachedMediaImage('qa-'+width,source,width),image);}
+await assert.rejects(resizeMediaImage(source,241),/invalidWidth/);
+console.log('PASS uploaded WebP narrow sizes, image dimensions, reduced bytes and width allowlist');
