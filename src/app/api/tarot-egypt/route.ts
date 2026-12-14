@@ -1,4 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
+import {featureFlags} from '@/lib/tarot-egypt/feature-server';
+import {actionFeature,statusFeature} from '@/lib/tarot-egypt/feature-policy';
 import {customerAccountSchema} from '@/lib/tarot-egypt/customer-account-model';
 import {CUSTOMER_COOKIE} from '@/lib/tarot-egypt/customer-account-store';
 import {checkRateLimit,getRequestIdentity} from '@/lib/security/rate-limit';
@@ -27,6 +29,7 @@ export async function POST(request:NextRequest){
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2*1024*1024){await reader.cancel();return json({error:'tooLarge'},413);}chunks.push(value);}raw=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return json({error:'invalid'},400);}finally{reader.releaseLock();}
  if(!raw||typeof raw!=='object'||!('action'in raw))return json({error:'invalid'},422);
  const key=getRequestIdentity(request),action=raw.action,token=request.cookies.get(ADMIN_COOKIE)?.value;
+ const flags=featureFlags(),module=actionFeature(action);if(module&&!flags[module])return json({error:'featureDisabled'},403);
  try{
  if(action==='login'){
   if(!checkRateLimit('tarot-login:'+key,5,300000).allowed||!checkRateLimit('tarot-login-global',100,300000).allowed)return json({error:'rateLimit'},429);
@@ -48,7 +51,7 @@ export async function POST(request:NextRequest){
  const catalog=catalogActionSchema.safeParse(raw);if(catalog.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,catalog.data.action))return json({error:'forbidden'},403);const result=manageScopedCatalog(catalog.data,actor);return json(result,'error'in result?result.error==='forbidden'?403:result.error==='invalid'?422:result.error==='notFound'?404:409:200);}
  if(typeof action==='string'&&action.startsWith('catalogProduct')||typeof action==='string'&&action.startsWith('catalogCategory')){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(!actorCanCapability(actor,action as string))return json({error:'forbidden'},403);if(!catalog.success)return json({error:'invalid',issues:validationIssues(catalog.error)},422);}
  const staff=staffActionSchema.safeParse(raw);if(staff.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&!(staff.data.action==='staffRead'&&actorCanReadOrders(actor)||staff.data.action==='staffBookingRead'&&actorCanCapability(actor,'bookingRead')))return json({error:'forbidden'},403);const result=manageStaff(staff.data,actor);return json(result,'error'in result?409:200);}
- const admin=adminActionSchema.safeParse(raw);if(admin.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&!actorCanAction(actor,admin.data.action,'reference'in admin.data?admin.data.reference:undefined,(admin.data.action==='status'||admin.data.action==='paymentStatus')?admin.data.status:admin.data.action==='shipmentRecord'?admin.data.event.status:undefined))return json({error:'forbidden'},403);const result=mutateAdmin(admin.data,actor);if('error'in result)return json(result,result.error==='featureDisabled'?403:409);if(actor.role!=='owner'&&['status','paymentStatus'].includes(admin.data.action))return json({ok:true});return json(result);}
+ const admin=adminActionSchema.safeParse(raw);if(admin.success){const actor=adminActor(token);if(!actor)return json({error:'unauthorized'},401);if(actor.role!=='owner'&&!actorCanAction(actor,admin.data.action,'reference'in admin.data?admin.data.reference:undefined,(admin.data.action==='status'||admin.data.action==='paymentStatus')?admin.data.status:admin.data.action==='shipmentRecord'?admin.data.event.status:undefined))return json({error:'forbidden'},403);const operation=admin.data.action==='status'?statusFeature(admin.data.reference):undefined;if(operation&&!flags[operation])return json({error:'featureDisabled'},403);const result=mutateAdmin(admin.data,actor);if('error'in result)return json(result,result.error==='featureDisabled'?403:409);if(actor.role!=='owner'&&['status','paymentStatus'].includes(admin.data.action))return json({ok:true});return json(result);}
  const parsed=publicActionSchema.safeParse(raw);if(!parsed.success){const issues=action==='save'&&!admin.success?admin.error:parsed.error;return json({error:'invalid',issues:validationIssues(issues)},422);}
  const limit=parsed.data.action==='availability'?120:parsed.data.action==='track'?12:parsed.data.action==='quote'?60:10;
  if(!checkRateLimit('tarot-live:'+parsed.data.action+':'+key,limit).allowed)return json({error:'rateLimit'},429);
