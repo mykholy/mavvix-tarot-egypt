@@ -10,6 +10,24 @@ export async function adminDraftNavigationAcceptance({admin,operator,a,successfu
  for(const accept of [false,true]){const pending=admin.waitForEvent('dialog');const click=nav.getByRole('button',{name:'Categories',exact:true}).click();const warning=await pending;assert.equal(warning.message(),'Discard unsaved changes?');if(accept)await warning.accept();else await warning.dismiss();await click;if(!accept){assert.equal(await productName.inputValue(),'منتج اختبار غير محفوظ');assert.equal(new URL(admin.url()).searchParams.get('section'),'products');}}
  await admin.getByRole('button',{name:'Add client collections',exact:true}).waitFor();await admin.getByTestId('admin-save-bar').waitFor({state:'hidden'});assert.equal(await admin.getByText('منتج اختبار غير محفوظ',{exact:true}).count(),0);assert.equal((await successful(operator,{action:'read'})).revision,before.revision);
  await nav.getByRole('button',{name:'Products',exact:true}).click();await admin.getByRole('button',{name:'Add product',exact:true}).click();await productName.fill('مسودة ثانية');const backDialog=admin.waitForEvent('dialog');const back=admin.goBack();await (await backDialog).accept();await back;await admin.getByRole('button',{name:'Add client collections',exact:true}).waitFor();await admin.getByTestId('admin-save-bar').waitFor({state:'hidden'});assert.equal((await successful(operator,{action:'read'})).revision,before.revision);await admin.goto(a);
+ // A delayed upload from the discarded section must not re-dirty the next section.
+ await nav.getByRole('button',{name:'Brand & content',exact:true}).click();
+ await brand.fill('QA discard with pending upload');
+ let releaseUpload,uploadStarted;const uploadGate=new Promise(resolve=>{releaseUpload=resolve}),started=new Promise(resolve=>{uploadStarted=resolve});
+ const uploadRoute=async route=>{uploadStarted();await uploadGate;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'})});};
+ await admin.route('**/api/tarot-egypt/media/upload',uploadRoute);
+ try{
+  await admin.getByLabel('Upload image',{exact:true}).first().setInputFiles({name:'qa.png',mimeType:'image/png',buffer:Buffer.from('mock upload')});await started;
+  const confirm=admin.waitForEvent('dialog'),navigation=nav.getByRole('button',{name:'Categories',exact:true}).click();await (await confirm).accept();await navigation;
+  await admin.getByTestId('admin-save-bar').waitFor({state:'hidden'});
+  const response=admin.waitForResponse(r=>r.url().endsWith('/api/tarot-egypt/media/upload'));releaseUpload();await response;
+  await admin.waitForFunction(()=>!document.querySelector('[data-testid="admin-save-bar"]'));assert.equal((await successful(operator,{action:'read'})).revision,before.revision);
+ }finally{releaseUpload();await admin.unrouteAll({behavior:'wait'});}
+ // Cancellation must keep forward history rather than inserting a replacement entry.
+ await admin.goto(a);await nav.getByRole('button',{name:'Products',exact:true}).click();await nav.getByRole('button',{name:'Categories',exact:true}).click();await nav.getByRole('button',{name:'Services',exact:true}).click();await admin.goBack();await admin.getByRole('button',{name:'Add client collections',exact:true}).waitFor();await admin.goBack();await admin.getByRole('button',{name:'Add product',exact:true}).click();await productName.fill('QA retained draft');
+ const cancelBack=admin.waitForEvent('dialog'),traversal=admin.goBack();await (await cancelBack).dismiss();await traversal;await admin.waitForURL(/section=products$/);assert.equal(await productName.inputValue(),'QA retained draft');
+ const confirmForward=admin.waitForEvent('dialog'),forward=admin.goForward();await (await confirmForward).accept();await forward;await admin.getByRole('button',{name:'Add client collections',exact:true}).waitFor();await admin.goForward();await admin.waitForURL(/section=services$/);await admin.getByTestId('admin-save-bar').waitFor({state:'hidden'});assert.equal((await successful(operator,{action:'read'})).revision,before.revision);await admin.goto(a);
+ pass('Admin draft lifecycle: late upload ignored after discard; cancelled history traversal preserves forward entries');
  pass('Admin section draft isolation: incomplete Arabic product, cancel preserves draft, discard resets form and save bar, browser back guarded, database unchanged');
  pass('Admin draft navigation: preview opens separately, cancelled language/logout preserve unsaved draft and refresh discard restores saved data');
 }
