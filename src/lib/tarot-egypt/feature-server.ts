@@ -23,6 +23,7 @@ export function effectivePublicConfig(c:LiveConfig,flags=featureFlags()){
  if(!flags.lunarZodiac)effective.lunarZodiac={...(c.lunarZodiac??defaultLunarZodiac()),enabled:false,showHome:false,showDirectory:false};
  if(!flags.articles)effective.articles=[];
  if(!flags.faq)effective.faq=[];
+ if(!flags.articles||!flags.faq)effective.blocks=effective.blocks.filter(block=>!(block.id==='journal'&&!flags.articles||block.id==='faq'&&!flags.faq));
  return publicConfig(effective);
 }
 export function disabledConfigChanged(before:LiveConfig,after:LiveConfig,flags=featureFlags()){
