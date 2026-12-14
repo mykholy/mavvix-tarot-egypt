@@ -516,4 +516,21 @@ pass('RBAC: isolated staff interface, order-only search, finance redaction, forb
  await scopedCatalogAcceptance({operator:restart,browser,base,successful,api,assert,pass,randomUUID});
  await bookingPermissionsAcceptance({operator:restart,browser,base,successful,api,assert,pass,randomUUID,bookingRef});
  const finalAuditPage=await restart.newPage();try{await fullReleaseAudit({admin:finalAuditPage,browser,base,a,assert,pass,output});}finally{await finalAuditPage.close();}
+ // Digital products and services share the order/payment workflow but never require a physical address.
+ const nonphysicalBefore=await successful(restart,{action:'read'});const original=nonphysicalBefore.config.products.find(x=>x.visible&&x.price>0);assert.ok(original);
+ const course={...original,id:'qa-digital-course',sku:'QA-DIGITAL-COURSE',fulfillment:'digital',name:{ar:'كورس اختبار رقمي',en:'QA Digital Course'},price:150000,stock:3,requestOnly:false,variations:undefined};
+ const serviceProduct={...course,id:'qa-digital-service',sku:'QA-DIGITAL-SERVICE',fulfillment:'service',name:{ar:'خدمة اختبار',en:'QA Service Product'},price:80000};
+ await successful(restart,{action:'save',revision:nonphysicalBefore.revision,config:{...nonphysicalBefore.config,products:[...nonphysicalBefore.config.products,course,serviceProduct]}});
+ const nonphysical=await browser.newContext({baseURL:base,extraHTTPHeaders:{'X-Real-IP':'192.0.2.211'}});try{
+  const selection=[{id:course.id,quantity:1},{id:serviceProduct.id,quantity:1}],digitalQuote=(await successful(nonphysical,{action:'quote',items:selection})).quote;assert.equal(digitalQuote.shipping,0);assert.equal(digitalQuote.needsShipping,false);assert.equal(digitalQuote.total,digitalQuote.netSubtotal);
+  const mixed=[{id:original.id,quantity:1},...selection];assert.equal((await api(nonphysical,{action:'checkout',id:randomUUID(),items:mixed,customer:person})).status(),409);
+  const purchase={action:'checkout',id:randomUUID(),items:selection,customer:person,expected:{subtotal:digitalQuote.subtotal,discount:digitalQuote.discount,shipping:0}};
+  const ordered=await successful(nonphysical,purchase);assert.equal(ordered.receipt.shipping,0);assert.equal((await successful(nonphysical,purchase)).receipt.reference,ordered.receipt.reference);
+  const ref=ordered.receipt.reference,detail=(await successful(restart,{action:'ownerOrderRead',reference:ref})).record;assert.equal(detail.payload.needsShipping,false);assert.equal('address'in detail.payload,false);assert.equal(detail.payload.items.length,2);
+  await successful(restart,{action:'status',reference:ref,status:'confirmed'});await successful(restart,{action:'status',reference:ref,status:'processing'});assert.equal((await api(restart,{action:'status',reference:ref,status:'shipped'})).status(),409);await successful(restart,{action:'status',reference:ref,status:'completed'});
+  assert.equal((await successful(nonphysical,{action:'track',reference:ref,phone:person.phone})).receipt.status,'completed');
+  const current=await successful(restart,{action:'read'});assert.equal(current.config.products.find(x=>x.id===course.id).stock,2);
+  for(const lng of ['ar','en']){const page=await nonphysical.newPage();await page.setViewportSize({width:390,height:900});await page.goto('/'+lng+'/products/'+course.id);await page.getByRole('button',{name:lng==='ar'?'أضيفي للسلة':'Add to bag',exact:true}).click();const form=page.getByTestId('premium-order-form');await form.waitFor();assert.equal(await form.locator('input[name=street]').count(),0);assert.equal(await form.locator('input[name=name]').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.screenshot({path:join(output,'nonphysical-checkout-'+lng+'-390.png'),animations:'disabled'});await page.close();}
+ }finally{await nonphysical.close();}
+ pass('Nonphysical commerce: digital and service product, zero shipping, no address, mixed cart requires address, idempotent receipt, stock, fulfilment without shipped status, bilingual mobile checkout');
 }finally{gateway.close();writeFileSync(join(output,'report.json'),JSON.stringify({checks,serverLog:log},null,2));await browser?.close();if(server&&!server.killed)await new Promise(res=>{server.once('exit',res);server.kill()});for(const suffix of ['','-wal','-shm'])rmSync(db+suffix,{force:true});}
