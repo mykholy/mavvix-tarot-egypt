@@ -221,8 +221,10 @@ export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
  });
 }
 
+import {defaultNavigation} from './site-presentation';
 export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(a.action==='settingsNavigationRead'){const {revision,config}=read();return {revision,copy:{navigation:config.sitePresentation?.navigation??defaultNavigation()}};}
  if(a.action==='settingsBrandRead'){const {revision,config}=read();return {revision,copy:{brand:config.brand,headline:config.headline,intro:config.intro,announcement:config.announcement,announcementEnabled:config.announcementEnabled}};}
  if(a.action==='settingsContactRead'){const {revision,config}=read();return {revision,copy:{phone:config.phone,email:config.email,address:config.address}};}
  if(a.action==='settingsShippingRead'){const {revision,config}=read();return {revision,copy:{shipping:config.shipping,shippingEnabled:config.shippingEnabled,shippingZones:config.shippingZones}};}
@@ -231,9 +233,10 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
   const config=structuredClone(current.config);
   if(a.action==='settingsBrandEdit'){config.brand=a.copy.brand;config.headline=a.copy.headline;config.intro=a.copy.intro;config.announcement=a.copy.announcement;config.announcementEnabled=a.copy.announcementEnabled;}
   else if(a.action==='settingsContactEdit'){config.phone=a.copy.phone;config.email=a.copy.email;config.address=a.copy.address;}
+  else if(a.action==='settingsNavigationEdit'){config.sitePresentation={...(config.sitePresentation??{headings:{}}),navigation:a.copy.navigation};}
   else {config.shipping=a.copy.shipping;config.shippingEnabled=a.copy.shippingEnabled;config.shippingZones=a.copy.shippingZones;}
   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
-  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.action==='settingsBrandEdit'?'brand-copy':a.action==='settingsContactEdit'?'public-contact':'shipping');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,a.action==='settingsBrandEdit'?'brand-copy':a.action==='settingsContactEdit'?'public-contact':a.action==='settingsNavigationEdit'?'navigation':'shipping');return 'error'in result?result:{ok:true,revision:current.revision+1};
  });
 }
 
