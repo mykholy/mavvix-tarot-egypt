@@ -1,4 +1,5 @@
 import {notFound} from 'next/navigation';
+import {featureFlags} from '@/lib/tarot-egypt/feature-server';
 import {cookies} from 'next/headers';
 import {liveEnabled,getPublic,getAdmin,adminActor,ADMIN_COOKIE} from '@/lib/tarot-egypt/live-store';
 import {AdminLogin,LiveAdmin} from '@/components/tarot-egypt/LiveAdmin';
@@ -23,7 +24,7 @@ export default async function AdminPage({params,searchParams}:Props){
  const actor=adminActor(token);
  const {section}=await searchParams;
  const initialTab=typeof section==='string'?section:undefined;
- if(actor?.role==='owner')return <LiveAdmin locale={locale} initial={getAdmin()} initialTab={initialTab}/>;
+ if(actor?.role==='owner')return <LiveAdmin locale={locale} initial={getAdmin()} initialTab={initialTab} features={featureFlags()}/>;
  const identity=getPublic();
- return !actor?<AdminLogin locale={locale} brand={identity.brand[locale]} logo={identity.logo}/>:<StaffWorkspace locale={locale} actor={actor} brand={identity.brand[locale]} initialTab={initialTab}/>;
+ return !actor?<AdminLogin locale={locale} brand={identity.brand[locale]} logo={identity.logo}/>:<StaffWorkspace locale={locale} actor={actor} brand={identity.brand[locale]} initialTab={initialTab} features={featureFlags()}/>;
 }
