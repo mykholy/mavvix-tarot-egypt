@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-export const MEDIA_WIDTHS = [320,640,960,1280];
+export const MEDIA_WIDTHS = [240,320,400,480,640,960,1280];
 const CACHE_BYTES = 24 * 1024 * 1024;
 const CACHE_ENTRIES = 128;
 const cache = new Map();
