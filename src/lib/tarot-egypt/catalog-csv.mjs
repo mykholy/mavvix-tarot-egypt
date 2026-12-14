@@ -28,7 +28,7 @@ export function exportCatalogCsv(products){
   if(!p.sku)throw Error('Assign missing product SKUs before export');
   const identity={product_sku:p.sku,product_slug:p.id};
   const money=n=>n===null?'__CLEAR__':(n/100).toFixed(2);
-  rows.push({row_type:'product',...identity,category_slug:p.category,name_ar:p.name.ar,name_en:p.name.en,description_ar:p.description.ar,description_en:p.description.en,price_egp:money(p.price),stock:p.stock,visible:p.visible,featured:p.featured,request_only:!!p.requestOnly,fulfillment:p.fulfillment??'physical',image_id:p.image??'__CLEAR__',gallery_ids_json:p.details?JSON.stringify(p.details.gallery):'',details_json:p.details?JSON.stringify(p.details):'',wysiwyg_json:p.wysiwygDescription?JSON.stringify(p.wysiwygDescription):'',attributes_json:p.variations?JSON.stringify(p.variations.attributes):''});
+  rows.push({row_type:'product',...identity,category_slug:p.category,name_ar:p.name.ar,name_en:p.name.en,description_ar:p.description.ar,description_en:p.description.en,price_egp:money(p.price),stock:p.stock,visible:p.visible,featured:p.featured,request_only:!!p.requestOnly,fulfillment:p.fulfillment??'',image_id:p.image??'__CLEAR__',gallery_ids_json:p.details?JSON.stringify(p.details.gallery):'',details_json:p.details?JSON.stringify(p.details):'',wysiwyg_json:p.wysiwygDescription?JSON.stringify(p.wysiwygDescription):'',attributes_json:p.variations?JSON.stringify(p.variations.attributes):''});
   for(const v of p.variations?.items??[])rows.push({row_type:'variant',...identity,variant_sku:v.sku,variant_slug:v.id,variant_options_json:JSON.stringify(v.options),price_egp:money(v.price),stock:v.stock,visible:v.visible,image_id:v.image??'__CLEAR__'});
  }
  return encodeCatalogCsv(rows);
