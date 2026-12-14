@@ -143,7 +143,7 @@ try {
      // Overlapping document clips preserve the whole long page within the bounded capture budget.
      for(let y=0;y<Math.min(height,captureLimit);y+=7900){
       const segment=key(path)+'-'+width+'-y'+y+'.png';
-      await page.screenshot({path:join(out,'screenshots',segment),clip:{x:0,y,width,height:Math.min(8000,height-y)},animations:'disabled',caret:'hide',timeout:20000});
+      await page.screenshot({path:join(out,'screenshots',segment),fullPage:true,clip:{x:0,y,width,height:Math.min(8000,height-y)},animations:'disabled',caret:'hide',timeout:20000});
       row.segments.push('screenshots/'+segment);
      }
      row.screenshot=row.segments[0]??null;
