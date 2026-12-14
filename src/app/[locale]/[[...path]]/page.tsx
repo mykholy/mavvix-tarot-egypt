@@ -1,5 +1,6 @@
 import {lunarSettings} from '@/lib/tarot-egypt/lunar-zodiac';
 import {notFound} from 'next/navigation';
+import {featureFlags} from '@/lib/tarot-egypt/feature-server';
 import {cookies} from 'next/headers';
 import {CUSTOMER_COOKIE} from '@/lib/tarot-egypt/customer-account-store';
 import {liveEnabled,getPublic,getCustomerActor} from '@/lib/tarot-egypt/live-store';
@@ -23,5 +24,5 @@ export default async function Page({params}:Props){
  if(path[0]==='arabic-lunar-zodiac'&&!lunarSettings(config.lunarZodiac).enabled)notFound();
  if(path.length>2||(path.length===1&&!['arabic-lunar-zodiac','shop','sessions','about','guide','track','privacy','terms','gifts','journal','faq','contact','account'].includes(path[0]))||(path.length===2&&!(path[0]==='products'&&config.products.some(x=>x.id===path[1])||path[0]==='collections'&&config.categories.some(x=>x.id===path[1])||path[0]==='journal'&&config.articles?.some(x=>x.id===path[1])||path[0]==='campaigns'&&config.campaigns?.some(x=>x.id===path[1]))))notFound();
  const schema=path[0]==='products'&&path.length===2?productStructuredData(config,locale,path[1]):null;
- return <>{schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(schema).replace(/</g,'\\u003c')}}/>}<LiveStorefront key={locale+'/'+path.join('/')} locale={locale} initial={config} path={path} aiEnabled={!!aiGatewayConfig()} customerSignedIn={!!getCustomerActor((await cookies()).get(CUSTOMER_COOKIE)?.value)}/></>;
+ return <>{schema&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(schema).replace(/</g,'\\u003c')}}/>}<LiveStorefront key={locale+'/'+path.join('/')} locale={locale} initial={config} path={path} campaignTracking={featureFlags().campaigns} aiEnabled={!!aiGatewayConfig()} customerSignedIn={!!getCustomerActor((await cookies()).get(CUSTOMER_COOKIE)?.value)}/></>;
 }
