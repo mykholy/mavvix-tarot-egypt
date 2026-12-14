@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/tarot-responsive-art.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/tarot-responsive-art.mjs",
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",

@@ -1,5 +1,5 @@
 import {join} from 'node:path';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const modules=[
  ['Overview','نظرة عامة'],['Analytics','الإحصائيات'],['Orders','الطلبات'],['Customers','العملاء'],['Bookings','الحجوزات'],['Products','المنتجات'],['Categories','التصنيفات'],['Services','الجلسات'],['Schedule','مواعيد العمل'],['Brand & content','الهوية والمحتوى'],['Media library','مكتبة الوسائط'],['Slider','السلايدر'],['Sections','أقسام الموقع'],['Zodiac','الأبراج'],['Arabic lunar zodiac','الأبراج القمرية العربية'],['Articles','المقالات'],['FAQ','الأسئلة الشائعة'],['Product sets','مجموعات المنتجات'],['Shipping zones','إدارة الشحن'],['Settings & contact','الإعدادات والتواصل'],['Staff & permissions','المشرفون والصلاحيات'],['Growth studio','مركز التسويق'],['Advertising pixels','ربط منصات الإعلانات'],['Landing pages','صفحات الحملات'],['Saved bags','السلات المحفوظة'],['Marketing display','أدوات التسويق'],['Loyalty points','برنامج الولاء'],['Promotions & coupons','العروض والكوبونات'],['Product reviews','تقييمات المنتجات']
@@ -56,6 +56,7 @@ async function capturePublicCandidate({browser,base,urls,output,assert,pass}){
 export async function fullReleaseAudit({admin,browser,base,a,assert,pass,output}){
  const guest=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),viewport=admin.viewportSize(),errors=[],onError=e=>errors.push(e.message);admin.on('pageerror',onError);
  try{
+  const art=JSON.parse(await readFile('public/assets/tarot-egypt/generated/manifest.json','utf8'))['category-bracelets'];const derivative=await guest.request.get('/assets/tarot-egypt/generated/responsive/category-bracelets-'+art.sha256.slice(0,12)+'-v1-240.webp');assert.equal(derivative.status(),200);assert.match(derivative.headers()['content-type'],/^image\/webp/);assert.ok((await derivative.body()).length<art.bytes);pass('Responsive static WebP: fingerprinted derivative served and smaller than source');
   const sitemap=await guest.request.get('/sitemap.xml');assert.equal(sitemap.status(),200);const xml=await sitemap.text(),urls=[...new Set(Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g),m=>new URL(m[1]).pathname))];assert.ok(urls.length>=100);
   for(let i=0;i<urls.length;i+=6){await Promise.all(urls.slice(i,i+6).map(async path=>{const response=await guest.request.get(path,{maxRedirects:0});assert.equal(response.status(),200,path);const html=await response.text();assert.match(html,/<main\b/,'missing main: '+path);assert.ok(!/<title>\s*404:/i.test(html),'not-found document title: '+path);const lng=path.split('/')[1];const root=html.match(/<html\b[^>]*>/i)?.[0]??'';assert.ok(root.includes('lang="'+lng+'"'),'root language: '+path);assert.ok(root.includes('dir="'+(lng==='ar'?'rtl':'ltr')+'"'),'root direction: '+path);}));}
   pass('Full public sitemap: '+urls.length+' unique routes, HTTP 200, main landmark and correct document language');
