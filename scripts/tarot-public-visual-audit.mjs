@@ -102,18 +102,29 @@ try {
       }
       row.publicReviewReads++;
      }
-     // All forwarded traffic uses the same no-redirect policy. Do not hand a
-     // redirect to Chromium, since redirected requests may bypass route().
+     // Manually validate every redirect. Only same-origin GET/HEAD resource
+     // redirects are allowed; document redirects and POST redirects fail closed.
+     // A redirect is never forwarded to Chromium.
+     const resource=request.resourceType();
+     let target=url;
      try{
-      const res=await route.fetch({headers:{...request.headers(),...(readMethod?edgeHeaders:{})},maxRedirects:0,maxRetries:0,timeout:20000});
-      try{
-       if([300,301,302,303,305,307,308].includes(res.status())){
-        row.errors.push('Redirect blocked by public audit');
-        return await route.abort('blockedbyclient');
-       }
-       await route.fulfill({response:res});
-      }finally{await res.dispose();}
-     }catch{row.errors.push('Same-origin request failed');await route.abort('failed').catch(()=>{});}
+      for(let hop=0;hop<=3;hop++){
+       const res=await route.fetch({url:target.href,headers:{...request.headers(),...(readMethod?edgeHeaders:{})},maxRedirects:0,maxRetries:0,timeout:20000});
+       try{
+        if([300,301,302,303,305,307,308].includes(res.status())){
+         const location=res.headers()['location'];
+         let next;try{if(location)next=new URL(location,target);}catch{}
+         if(!readMethod||resource==='document'||hop===3||!next||next.origin!==origin||next.username||next.password||/^\/(?:ar|en)\/admin(?:\/|$)/.test(next.pathname)||next.pathname==='/admin'){
+          row.errors.push('Unsafe or unexpected redirect: '+resource);
+          return await route.abort('blockedbyclient');
+         }
+         target=next;
+         continue;
+        }
+        await route.fulfill({response:res});return;
+       }finally{await res.dispose();}
+      }
+     }catch{row.errors.push('Same-origin request failed: '+resource);await route.abort('failed').catch(()=>{});}
     });
     page=await ctx.newPage();
     page.on('pageerror',()=>row.errors.push('uncaught JavaScript error'));
