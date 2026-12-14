@@ -39,6 +39,7 @@ import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
 import {exportCatalogCsv} from './catalog-csv.mjs';
 import {featureFlags,effectivePublicConfig,disabledConfigChanged} from './feature-server';
+import {ordersEnabled,bookingsEnabled} from './feature-policy';
 import {planCatalogImport} from './catalog-import-plan.mjs';
 import {fillMissingProductSkus} from './product-identifiers';
 export const ADMIN_COOKIE='tarot_egypt_admin';
@@ -111,8 +112,8 @@ function rowRecord(row:Record<string,unknown>):LiveRecord{return {reference:Stri
 export function getPublic(){return effectivePublicConfig(read().config);}
 export function getAdLandingSettings(){const {config}=read();return {settings:featureFlags().adPixels?config.adPixels:undefined,brand:config.brand};}
 export function getAdmin(page=1,query='',kind?:'order'|'booking'){
- const d=db(),where='WHERE (? IS NULL OR kind=?) AND (? = \'\' OR instr(lower(reference),lower(?))>0 OR instr(lower(payload),lower(?))>0)';
- const args=[kind??null,kind??null,query,query,query] as const;
+ const flags=featureFlags();const d=db(),where="WHERE ((?=1 AND kind='order') OR (?=1 AND kind='booking')) AND "+'(? IS NULL OR kind=?) AND (? = \'\' OR instr(lower(reference),lower(?))>0 OR instr(lower(payload),lower(?))>0)';
+ const args=[Number(flags.orders),Number(flags.bookings),kind??null,kind??null,query,query,query] as const;
  const total=Number(d.prepare('SELECT count(*) AS n FROM tarot_requests '+where).get(...args)?.n);
  const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(kind='order'),0) AS orders,coalesce(sum(kind='booking'),0) AS bookings,coalesce(sum(status='pending'),0) AS pending FROM tarot_requests").get()!;
  const pages=Math.max(1,Math.ceil(total/50)),current=Math.min(page,pages);
@@ -154,14 +155,15 @@ export function manageReviews(a:ReviewAction,actor?:AdminActor){return a.action=
 export function getCustomerActor(token?:string){return customerActor(db(),token);}
 export function manageCustomerAccount(a:CustomerAccountAction,token?:string){return transaction(d=>customerAccount(d,a,token,id=>loyaltySummary(d,id,featureFlags().loyalty?read(d).config.loyalty:undefined)));}
 export function mutatePublic(a:PublicAction,accountId?:string){
- if(a.action==='quote'){const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon,a.governorate,a.redeemPoints,accountId);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
+ if(a.action==='quote'){if(!ordersEnabled(featureFlags()))return {error:'featureDisabled'};const d=db(),c=read(d).config;const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const quote=quoteCart(d,c,prepared.lines!,a.coupon,a.governorate,a.redeemPoints,accountId);if('error'in quote)return quote;return {quote:{...quote,promotion:quote.promotion?{name:quote.promotion.name,codeApplied:quote.promotion.codeApplied}:null}};}
  if(a.action==='track'){const d=db();const row=d.prepare('SELECT * FROM tarot_requests WHERE reference=? AND phone_hash=?').get(a.reference,hash(a.phone));if(!row)return {error:'notFound'};const x=rowRecord(row);const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id ASC LIMIT 100').all(x.reference).map(e=>({status:String(e.status),at:String(e.at)}));return {receipt:{reference:x.reference,kind:x.kind,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,events,...(x.kind==='booking'?{date:x.payload.date,slot:x.payload.slot}:{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending',paymentRecipient:x.payload.paymentRecipient,paymentProofEnabled:x.payload.paymentProofEnabled===true,proofSubmitted:x.payload.proofSubmitted===true,shipmentEvents:shipmentEvents(d,x.reference),refundedAmount:x.payload.refundedAmount??0})}};}
- if(a.action==='availability'){const d=db(),c=read(d).config,s=c.services.find(v=>v.id===a.service);return {slots:s?allowedSlots(c,s,a.date,reserved(d,a.date)):[]};}
+ if(a.action==='availability'){if(!bookingsEnabled(featureFlags()))return {slots:[]};const d=db(),c=read(d).config,s=c.services.find(v=>v.id===a.service);return {slots:s?allowedSlots(c,s,a.date,reserved(d,a.date)):[]};}
  return transaction(d=>{
  if(a.saveToAccount&&!accountId)return {error:'unauthorized'};if(a.action==='checkout'&&a.redeemPoints&&(!a.saveToAccount||!accountId||!a.expected))return {error:'rewardUnavailable'};
  const {attribution,...requestBody}=a;
  const fingerprint=hash(JSON.stringify(requestBody)+(a.saveToAccount?'\0'+accountId:''));const previous=d.prepare('SELECT * FROM tarot_requests WHERE request_id=?').get(a.id);
  if(previous){if(previous.fingerprint!==fingerprint)return {error:'conflict'};const x=rowRecord(previous);return {receipt:{reference:x.reference,status:x.status,kind:x.kind,createdAt:x.createdAt,...(x.kind==='order'?{subtotal:x.payload.subtotal,grossSubtotal:x.payload.grossSubtotal??x.payload.subtotal,discount:x.payload.discount??0,total:x.payload.total,shipping:x.payload.shipping,paymentMethod:x.payload.paymentMethod??'confirm',paymentStatus:x.payload.paymentStatus??'pending',paymentRecipient:x.payload.paymentRecipient,paymentProofEnabled:x.payload.paymentProofEnabled===true,proofSubmitted:x.payload.proofSubmitted===true}:{date:x.payload.date,slot:x.payload.slot})},config:effectivePublicConfig(read(d).config)};}
+ if(a.action==='checkout'?!ordersEnabled(featureFlags()):!bookingsEnabled(featureFlags()))return {error:'featureDisabled'};
  const {revision,config:c}=read(d);const now=new Date().toISOString();const kind=a.action==='checkout'?'order':'booking';let payload:Record<string,unknown>;
  if(a.action==='checkout'){
   const paymentMethod=a.paymentMethod??'confirm';if((paymentMethod==='whatsapp'&&!c.payment?.whatsapp)||(paymentMethod==='instapay'&&!c.payment?.instapay)||(paymentMethod==='vodafoneCash'&&!c.payment?.vodafoneCash))return {error:'paymentUnavailable'};
@@ -428,7 +430,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  if(a.action==='shipmentRead'||a.action==='shipmentRecord'){if(!actor||!actorCanAction(actor,a.action,a.reference,a.action==='shipmentRecord'?a.event.status:undefined))return {error:'forbidden'};if(a.action==='shipmentRead'){const d=db();if(!d.prepare("SELECT 1 FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference))return {error:'notFound'};return {events:shipmentEvents(d,a.reference)};}return transaction(d=>recordShipment(d,a.reference,a.event,actor));}
  if(a.action==='orderDetails')return orderDetails(db(),a.reference);
  if(a.action==='orderNote'||a.action==='customerTag')return transaction(d=>{const row=d.prepare("SELECT phone_hash FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference);if(!row)return {error:'notFound'};const now=new Date().toISOString();if(a.action==='orderNote'){const count=Number(d.prepare('SELECT count(*) AS n FROM tarot_order_notes WHERE reference=?').get(a.reference)?.n);if(count>=100)return {error:'noteLimit'};d.prepare('INSERT INTO tarot_order_notes(reference,note,at) VALUES(?,?,?)').run(a.reference,a.note,now);}else{d.prepare('INSERT INTO tarot_customer_tags(phone_hash,tag,updated_at) VALUES(?,?,?) ON CONFLICT(phone_hash) DO UPDATE SET tag=excluded.tag,updated_at=excluded.updated_at').run(String(row.phone_hash),a.tag,now);}recordAudit(d,actor,a.action,a.reference);return orderDetails(d,a.reference);});
- if(a.action==='analytics'){const data=getAnalytics(a.days);if(featureFlags().advancedAnalytics)return data;const {funnel:_,promotions:__,attribution:___,...basic}=data;return basic;}
+ if(a.action==='analytics'){const flags=featureFlags();if(!flags.overview&&!flags.advancedAnalytics)return {error:'featureDisabled'};const data=getAnalytics(a.days);if(featureFlags().advancedAnalytics)return data;const {funnel:_,promotions:__,attribution:___,...basic}=data;return basic;}
  if(a.action==='read')return getAdmin(a.page??1,a.query??'',a.kind);
  const result=transaction(d=>{
  const current=read(d);
