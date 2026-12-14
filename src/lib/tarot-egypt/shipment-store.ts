@@ -26,7 +26,8 @@ export function shipmentBlocksCancellation(d:DatabaseSync,reference:string){
 // not a courier integration and not a payment, stock or fulfilment mutation.
 export function recordShipment(d:DatabaseSync,reference:string,event:ShipmentInput,actor:AdminActor){
  if(!actorCanCapability(actor,shipmentStatusCapability(event.status)))return {error:'forbidden'};
- const row=d.prepare("SELECT status FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};
+ const row=d.prepare("SELECT status,payload FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};
+ if(JSON.parse(String(row.payload)).needsShipping===false)return {error:'shipmentTransition'};
  const events=shipmentEvents(d,reference),existing=events.find(e=>e.status===event.status);
  if(existing){const {at,...stored}=existing;return JSON.stringify(stored)===JSON.stringify(event)?{events}:{error:'shipmentTransition'};}
  if(!['shipped','completed'].includes(String(row.status))||!nextShipmentStatuses(events.at(-1)?.status).includes(event.status))return {error:'shipmentTransition'};
