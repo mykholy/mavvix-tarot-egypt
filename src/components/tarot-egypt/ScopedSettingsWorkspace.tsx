@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import type {FeatureFlags} from '@/lib/tarot-egypt/feature-policy';
 import type {Lang} from '@/lib/tarot-egypt/content';
 import {actorCanCapability,type AdminActor} from '@/lib/tarot-egypt/staff-model';
 import {brandCopySchema,contactCopySchema,shippingCopySchema,navigationCopySchema,type NavigationCopy,type BrandCopy,type ContactCopy,type ShippingCopy} from '@/lib/tarot-egypt/scoped-settings-model';
@@ -7,8 +8,8 @@ import {tx,btn,field,call,errorText,cash} from './LiveShared';
 import {ShippingEditor} from './ShippingEditor';
 type Kind='Brand'|'Contact'|'Shipping'|'Navigation';
 type Copy=BrandCopy|ContactCopy|ShippingCopy|NavigationCopy;
-export function ScopedSettingsWorkspace({locale,actor}:{locale:Lang;actor:AdminActor}){
- const t=(a:string,e:string)=>tx(locale,a,e),canNavigation=actorCanCapability(actor,'settingsNavigationRead'),canBrand=actorCanCapability(actor,'settingsBrandRead'),canContact=actorCanCapability(actor,'settingsContactRead'),canShipping=actorCanCapability(actor,'settingsShippingRead'),[kind,setKind]=useState<Kind>(canContact?'Contact':canShipping?'Shipping':canBrand?'Brand':'Navigation'),[snapshot,setSnapshot]=useState<{revision:number;copy:Copy}|null>(null),[copy,setCopy]=useState<Copy|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[confirm,setConfirm]=useState(false),lock=useRef(false);
+export function ScopedSettingsWorkspace({locale,actor,features}:{locale:Lang;actor:AdminActor;features:FeatureFlags}){
+ const t=(a:string,e:string)=>tx(locale,a,e),canNavigation=features.brand&&actorCanCapability(actor,'settingsNavigationRead'),canBrand=features.brand&&actorCanCapability(actor,'settingsBrandRead'),canContact=features.settings&&actorCanCapability(actor,'settingsContactRead'),canShipping=features.shipping&&actorCanCapability(actor,'settingsShippingRead'),[kind,setKind]=useState<Kind>(canContact?'Contact':canShipping?'Shipping':canBrand?'Brand':'Navigation'),[snapshot,setSnapshot]=useState<{revision:number;copy:Copy}|null>(null),[copy,setCopy]=useState<Copy|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[confirm,setConfirm]=useState(false),lock=useRef(false);
  const canEdit=actorCanCapability(actor,'settings'+kind+'Edit'),changed=JSON.stringify(copy)!==JSON.stringify(snapshot?.copy);
  async function load(k:Kind){setBusy(true);setError('');setConfirm(false);try{const result=await call<{revision:number;copy:Copy}>({action:'settings'+k+'Read'});setSnapshot(result);setCopy(result.copy)}catch(e){setSnapshot(null);setCopy(null);setError(errorText(locale,e))}finally{setBusy(false)}}
  useEffect(()=>{void load(kind)},[kind]);
