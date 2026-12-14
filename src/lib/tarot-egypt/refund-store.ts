@@ -19,7 +19,7 @@ export function refundView(d:DatabaseSync,reference:string):RefundView|{error:st
  const entry=d.prepare('SELECT amount,evidence,at FROM tarot_refunds WHERE reference=?').get(reference);
  const refund=entry?{amount:Number(entry.amount),evidence:String(entry.evidence),at:String(entry.at)}:null;
  const shipment=shipmentEvents(d,reference).at(-1)?.status;
- const reason=p.paymentStatus!=='verified'||total===null?'payment':!['confirmed','processing','shipped','completed'].includes(String(row.status))?'status':((['shipped','completed'].includes(String(row.status))||shipment)&&shipment!=='returned')?'shipment':null;
+ const reason=p.paymentStatus!=='verified'||total===null?'payment':!['confirmed','processing','shipped','completed'].includes(String(row.status))?'status':(p.needsShipping!==false&&(['shipped','completed'].includes(String(row.status))||shipment)&&shipment!=='returned')?'shipment':null;
  return {total,eligible:!refund&&reason===null,reason,refund};
 }
 export function recordRefund(d:DatabaseSync,reference:string,amount:number,evidence:string,actor:AdminActor){
