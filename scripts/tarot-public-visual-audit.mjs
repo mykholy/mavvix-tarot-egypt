@@ -66,8 +66,8 @@ try {
  async function worker(){
   while(cursor<tasks.length){
    const {path,width}=tasks[cursor++];
-   const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,blockedTelemetry:0,blockedEdgePosts:0,publicReviewReads:0,mockedGuestReads:0,blockedRequestKinds:[],screenshot:null,segments:[]};
-   let ctx,page;
+   const row={path,width,status:null,errors:[],brokenImages:0,blockedExternal:0,blockedWrites:0,blockedTelemetry:0,blockedEdgePosts:0,publicReviewReads:0,mockedGuestReads:0,blockedRequestKinds:[],requestFailures:[],teardownCancellations:0,screenshot:null,segments:[]};
+   let ctx,page,closing=false;
    try{
     ctx=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,reducedMotion:'reduce',serviceWorkers:'block',locale:path.startsWith('/ar')?'ar-EG':'en-US'});
     await ctx.route('**/*',async route=>{
@@ -124,7 +124,14 @@ try {
         await route.fulfill({response:res});return;
        }finally{await res.dispose();}
       }
-     }catch{row.errors.push('Same-origin request failed: '+resource);await route.abort('failed').catch(()=>{});}
+     }catch(error){
+      // Classify transport failures without logging URLs, headers, tokens or raw exception text.
+      const msg=error instanceof Error?error.message:'';
+      const reason=/target.*closed|context.*closed|disposed|browser.*closed/i.test(msg)?'closed':/timeout/i.test(msg)?'timeout':/ECONNRESET|socket hang up/i.test(msg)?'reset':/ENOTFOUND|EAI_AGAIN/i.test(msg)?'dns':/abort|cancel/i.test(msg)?'cancelled':'other';
+      if(closing&&['closed','cancelled'].includes(reason))row.teardownCancellations++;
+      else {const detail=resource+' / '+reason;row.requestFailures.push(detail);row.errors.push('Same-origin request failed: '+detail);}
+      await route.abort('failed').catch(()=>{});
+     }
     });
     page=await ctx.newPage();
     page.on('pageerror',()=>row.errors.push('uncaught JavaScript error'));
@@ -186,7 +193,7 @@ try {
      try{await page.screenshot({path:join(out,'screenshots',file),animations:'disabled',caret:'hide',timeout:5000});row.screenshot='screenshots/'+file;}catch{}
     }
    }
-   finally{await ctx?.close().catch(()=>{});}
+   finally{closing=true;await ctx?.close().catch(()=>{});}
    row.errors=[...new Set(row.errors)];
    results.push(row);
    console.log((row.errors.length?'FAIL':'PASS')+' '+path+' '+width+'px '+(row.status??'network')+' '+row.errors.join('; '));
