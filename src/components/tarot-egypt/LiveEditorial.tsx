@@ -1,4 +1,5 @@
 'use client';
+import {ctaHref} from '@/lib/tarot-egypt/cta-url';
 import {useState} from 'react';
 import Link from 'next/link';
 import {Facebook,Instagram,Youtube,Globe2,Mail,Phone,ChevronDown,Plus,Minus,Search,ArrowUpRight,Gift,PackageCheck,CalendarDays,ShieldCheck} from 'lucide-react';
@@ -25,7 +26,7 @@ export function ArticleDetail({locale,article,config,base}:{locale:Lang;article:
 export function GiftOccasions({locale,base,config}:{locale:Lang;base:string;config:LiveConfig}){
  const options=(config.giftCards??defaultGiftCards()).filter(card=>card.visible);
  if(!options.length)return null;
- return <div data-testid="gift-occasions" className={'grid gap-4 '+(options.length===1?'sm:grid-cols-1 max-w-lg mx-auto':options.length===2?'sm:grid-cols-2':'sm:grid-cols-3')}>{options.map(card=><Link key={card.id} data-testid={'gift-card-'+card.id} href={base+(card.category&&config.categories.some(c=>c.id===card.category&&c.visible)?'/collections/'+card.category:'/shop')} className="group relative isolate min-w-0 bg-[#160F24] text-white rounded-t-[45px] overflow-hidden"><Picture id={card.image} fallback={giftCardArt[card.id]} alt="" className="aspect-[4/5] motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-[1.025]"/><div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#160F24] via-[#160F24]/85 to-transparent p-5 pt-16"><h3 className="font-serif text-xl break-words">{card.title[locale]}</h3><span className="mt-3 flex gap-2 items-center text-sm break-words">{card.cta[locale]}<ArrowUpRight size={17} className="shrink-0"/></span></div></Link>)}</div>;
+ return <div data-testid="gift-occasions" className={'grid gap-4 '+(options.length===1?'sm:grid-cols-1 max-w-lg mx-auto':options.length===2?'sm:grid-cols-2':'sm:grid-cols-3')}>{options.map(card=><Link key={card.id} data-testid={'gift-card-'+card.id} href={ctaHref(base+(card.category&&config.categories.some(c=>c.id===card.category&&c.visible)?'/collections/'+card.category:'/shop'),card.customUrl)} className="group relative isolate min-w-0 bg-[#160F24] text-white rounded-t-[45px] overflow-hidden"><Picture id={card.image} fallback={giftCardArt[card.id]} alt="" className="aspect-[4/5] motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-[1.025]"/><div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#160F24] via-[#160F24]/85 to-transparent p-5 pt-16"><h3 className="font-serif text-xl break-words">{card.title[locale]}</h3><span className="mt-3 flex gap-2 items-center text-sm break-words">{card.cta[locale]}<ArrowUpRight size={17} className="shrink-0"/></span></div></Link>)}</div>;
 }
 export function ServiceStrip({locale,base,config}:{locale:Lang;base:string;config:LiveConfig}){
  const icons={track:PackageCheck,sessions:CalendarDays,gifts:Gift,privacy:ShieldCheck};
