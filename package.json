@@ -8,7 +8,7 @@
     "prebuild": "node scripts/tarot-responsive-art.mjs",
     "build": "next build --webpack",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "db:migrate": "node scripts/tarot-db-migrate.mjs",
     "db:seed": "node scripts/tarot-db-migrate.mjs",
     "test:db": "node scripts/tarot-db-migrate-qa.mjs",
@@ -16,7 +16,8 @@
     "test:e2e": "node scripts/tarot-live-qa.mjs",
     "db:backup": "node scripts/tarot-db-backup.mjs backup",
     "db:restore-drill": "node scripts/tarot-db-backup.mjs restore-drill",
-    "test:backup": "node scripts/tarot-db-backup-qa.mjs"
+    "test:backup": "node scripts/tarot-db-backup-qa.mjs",
+    "postbuild": "node scripts/assert-clean-next-config.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
