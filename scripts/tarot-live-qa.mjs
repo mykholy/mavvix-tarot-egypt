@@ -90,7 +90,8 @@ try{
   await pixelPage.waitForFunction(()=>document.querySelectorAll('script[src]').length===3);
   assert.equal(new URL(pixelPage.url()).search,'');assert.equal(new URL(pixelPage.url()).hash,'');
   assert.deepEqual(await pixelPage.evaluate(()=>[window.fbq.queue.map(x=>x[0]),[...window.ttq].map(x=>x[0]),window.snaptr.queue.map(x=>x[0])]),[['set','init','track'],['disableCookie','page'],['init','track']]);
-  await pixelPage.waitForLoadState('networkidle');
+  await pixelPage.waitForFunction(()=>[...document.querySelectorAll('script[src]')].every(script=>!!script.src));
+  for(let attempt=0;vendorRequests.length<3&&attempt<100;attempt++)await new Promise(resolve=>setTimeout(resolve,50));
   assert.equal(vendorRequests.length,3);
   assert.ok(vendorRequests.every(url=>!url.includes('synthetic-marker')&&!url.includes('synthetic-fragment')));
   vendorRequests.length=0;
