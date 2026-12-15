@@ -5,6 +5,22 @@ export async function adminBookingAcceptance({admin,operator,browser,base,a,p,su
  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),part=type=>parts.find(x=>x.type===type).value,today=part('year')+'-'+part('month')+'-'+part('day'),plus=n=>new Date(Date.parse(today+'T00:00:00Z')+n*86400000).toISOString().slice(0,10),date=plus(1),far=plus(3);
  const save=async()=>{await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});};
  try{
+ // Isolated fixture: the actual number of published services must determine a balanced grid.
+ assert.ok(service);const extraId='qa-session-layout-secondary';assert.ok(!before.config.services.some(x=>x.id===extraId));
+ for(const count of [1,2]){
+  const current=await successful(operator,{action:'read'}),services=before.config.services.map(x=>({...x,visible:x.id===service.id}));
+  if(count===2)services.push({...service,id:extraId,name:{ar:'جلسة اختبار إضافية',en:'QA additional session'},visible:true});
+  await successful(operator,{action:'save',revision:current.revision,config:{...current.config,services}});
+  for(const lng of ['ar','en'])for(const width of [390,1440]){
+   await page.setViewportSize({width,height:900});await page.goto('/'+lng+'/sessions');const grid=page.getByTestId('session-grid'),cards=grid.getByTestId('session-card');await cards.first().waitFor();assert.equal(await cards.count(),count);
+   const box=await grid.boundingBox(),first=await cards.first().boundingBox();assert.ok(box&&first);assert.ok(Math.abs(box.x+box.width/2-width/2)<=2,lng+' '+width+' grid not centered');
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+   if(width===1440){assert.ok(first.width>=400&&first.width<=576,'desktop card width '+first.width);if(count===2){const second=await cards.nth(1).boundingBox();assert.ok(second&&Math.abs(first.y-second.y)<=2);}}
+   else if(count===2){const second=await cards.nth(1).boundingBox();assert.ok(second&&second.y>=first.y+first.height);}
+  }
+ }
+ const layoutAfter=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:layoutAfter.revision,config:{...layoutAfter.config,services:before.config.services}});await page.setViewportSize({width:390,height:900});
+ pass('Session cards: balanced one/two-service layout on desktop, stacked mobile, both languages; original configuration restored');
  await admin.goto(a);await admin.getByTestId('admin-quick-actions').getByRole('button',{name:/Manage bookings/}).click();const register=admin.getByTestId('booking-register');await register.getByRole('heading',{name:'Appointment register'}).waitFor();await register.getByLabel('Search bookings').fill('QA-NONEXISTENT-BOOKING');await register.getByRole('button',{name:'Search',exact:true}).click();await register.getByText('No matching appointments.',{exact:true}).waitFor();await register.getByRole('button',{name:'Reset',exact:true}).click();await admin.getByRole('button',{name:'Services',exact:true}).click();await admin.getByRole('button',{name:'Edit '+service.name.en,exact:true}).click();const row=admin.locator('article').filter({has:admin.getByText(service.name.en,{exact:true})});await row.getByLabel('Price EGP',{exact:true}).fill('888.25');await row.getByLabel('Duration minutes',{exact:true}).fill('45');await save();
  await admin.getByRole('button',{name:'Schedule',exact:true}).click();await admin.getByLabel('Booking start interval (minutes)',{exact:true}).fill('60');await admin.getByLabel('Booking horizon (days)',{exact:true}).fill('1');const day=new Intl.DateTimeFormat('en-US',{weekday:'long',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));const weekly=admin.locator('article').filter({has:admin.getByRole('heading',{name:day,exact:true})});while(await weekly.getByRole('button',{name:'Remove time',exact:true}).count())await weekly.getByRole('button',{name:'Remove time',exact:true}).first().click();await weekly.getByRole('button',{name:'Add working interval',exact:true}).click();await save();
  const expected=['10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00'];assert.deepEqual((await successful(guest,{action:'availability',service:service.id,date})).slots,expected);assert.deepEqual((await successful(guest,{action:'availability',service:service.id,date:far})).slots,[]);
