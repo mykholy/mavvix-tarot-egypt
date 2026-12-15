@@ -6,14 +6,21 @@ set -Eeuo pipefail
 cd /home/forge/tarot-egypt.mavvix.com
 exec 9>/home/forge/.tarot-egypt-deploy.lock
 flock -n 9
-# Stop before editing the live checkout or .next directory.
+# Read-only checkout checks and fetch must succeed before taking the site offline.
+test -z "$(git status --porcelain --untracked-files=no)" || { echo 'STOP: tracked checkout changes; inspect and preserve them before deployment.'; git status --short; exit 1; }
+BRANCH="${FORGE_SITE_BRANCH:-main}"
+test "$(git branch --show-current)" = "$BRANCH"
+git fetch origin "$BRANCH"
+TARGET="$(git rev-parse FETCH_HEAD)"
+git merge-base --is-ancestor HEAD "$TARGET"
+# Stop before modifying the live checkout or .next directory.
 if pm2 describe site-3540526 >/dev/null 2>&1; then pm2 stop site-3540526; fi
-git pull --ff-only origin "${FORGE_SITE_BRANCH:-main}"
+git merge --ff-only "$TARGET"
 bash scripts/forge-deploy.sh prepare
 bash scripts/forge-deploy.sh migrate
 bash scripts/forge-deploy.sh start
 ```
-This has downtime during the build. Do not use this template on a Forge native release site.
+This has downtime during the build. Dirty checkout, fetch and non-fast-forward failures now abort before stopping PM2. A merge, build, migration or readiness failure after stopping still requires operator recovery; never blindly restart a partially built or migrated release. For an existing checkout with generated TypeScript changes from releases before PR #148, preserve the diff privately and restore only the reviewed tracked generated/config files once before updating. Do not add recurring git restore, git reset --hard or git clean to deployment. Do not use this template on a Forge native release site.
 ## Forge native releases (only when enabled)
 Ensure .env is shared by Forge and every release, with persistent database outside the site. Use Forge macros in its editor, not in a normal shell:
 ```bash
