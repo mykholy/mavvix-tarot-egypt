@@ -70,6 +70,7 @@ export async function fullReleaseAudit({admin,browser,base,a,assert,pass,output}
     assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,lng+' '+label+' horizontal document overflow');
     assert.equal(await admin.getByRole('button',{name:lng==='ar'?'حفظ التعديلات':'Save changes',exact:true}).count(),0,lng+' '+label+' unexpectedly dirty');
     assert.equal(await admin.locator('main').count(),1,lng+' '+label+' main landmark');
+    if(en==='Overview'||en==='Analytics'){await admin.getByRole('heading',{name:lng==='ar'?'أداء المتجر':'Store performance',exact:true}).waitFor();assert.equal(await admin.getByRole('heading',{name:/Tarot Egypt performance|أداء تاروت إيجيبت/}).count(),0);}
     if(output&&[390,1440].includes(width))await admin.screenshot({path:join(output,'final-admin-'+lng+'-'+width+'-'+en.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.png'),animations:'disabled'});
     console.log('AUDIT_ADMIN '+lng+' '+width+' '+label);
    }
