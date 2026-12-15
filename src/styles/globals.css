@@ -70,3 +70,14 @@ body{background:#F7F2E9;color:#241D2C}
 [data-admin-ui] :is(.admin-switch-grid,.admin-target-grid)>label{display:flex;align-items:center;gap:.6rem;min-height:44px;border:1px solid #DAD3E2;border-radius:12px;padding:.6rem .75rem;background:#FAF8FC}
 [data-admin-ui] label:has(>input[data-admin-switch]){display:flex;align-items:center;gap:.65rem;min-height:44px}
 [data-admin-content] :is(input,textarea,select,button){scroll-margin-top:100px;scroll-margin-bottom:160px}
+
+/* Compact, keyboard-accessible merchandising rails; preserve configured item order. */
+.home-merchandising-rail{display:grid;grid-auto-flow:column;gap:.75rem;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#BBA98F transparent;padding:3px 3px 12px;min-width:0;align-items:stretch}
+.home-merchandising-rail>*{scroll-snap-align:start;min-width:0}
+.home-merchandising-rail:focus-visible{outline:2px solid #806335;outline-offset:3px;border-radius:12px}
+.home-merchandising-products{grid-auto-columns:calc((100% - .75rem)/2)}
+.home-merchandising-collections{grid-template-rows:repeat(2,auto);grid-auto-columns:calc((100% - .75rem)/2)}
+.product-card-image img{object-fit:contain;background:#fff}
+.home-section-flow>section{min-width:0}
+@media(min-width:640px){.home-merchandising-products,.home-merchandising-collections{grid-auto-columns:calc((100% - 1.5rem)/3)}}
+@media(min-width:1024px){.home-merchandising-rail{gap:1.25rem}.home-merchandising-products{grid-auto-columns:calc((100% - 3.75rem)/4)}.home-merchandising-collections{grid-auto-columns:calc((100% - 5rem)/5)}}
