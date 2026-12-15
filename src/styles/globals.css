@@ -22,3 +22,37 @@ body{background:#F7F2E9;color:#241D2C}
 /* Preview can switch direction independently of its enclosing admin locale. */
 [data-testid="campaign-preview-body"][lang="ar"] .font-serif{font-family:var(--font-arabic);font-weight:800;letter-spacing:0}
 [data-testid="campaign-preview-body"][lang="en"] .font-serif{font-family:var(--font-display);font-weight:inherit}
+
+/* Admin-only controls. Preserve native labels, checked/disabled states and storefront styling. */
+[data-admin-ui]{--admin-ink:#241D2C;--admin-accent:#573B72;--admin-line:#DAD3E2;--admin-surface:#fff;--admin-muted:#F7F5F9}
+[data-admin-content] .admin-panel,[data-admin-content] .admin-settings-card{border:1px solid var(--admin-line);border-radius:18px;background:var(--admin-surface);padding:clamp(1rem,2vw,1.75rem);box-shadow:0 3px 12px #26173708}
+[data-admin-content] .admin-settings-layout{display:grid;gap:1.25rem;min-width:0}
+[data-admin-content] .admin-settings-card{display:grid;gap:1.25rem;min-width:0}
+[data-admin-content] .admin-settings-title{font-size:1.125rem;font-weight:700;color:var(--admin-ink);padding-block-end:.8rem;border-block-end:1px solid var(--admin-line)}
+[data-admin-content] .admin-settings-disclosure,[data-admin-content] .admin-settings-layout>details{border:1px solid var(--admin-line);border-radius:16px;background:white;padding:clamp(.875rem,1.8vw,1.5rem);box-shadow:0 3px 12px #26173708}
+[data-admin-content] .admin-settings-layout summary{list-style:none;display:flex;align-items:center;gap:.65rem;min-height:44px;color:var(--admin-ink);font-weight:700}
+[data-admin-content] .admin-settings-layout summary::-webkit-details-marker{display:none}
+[data-admin-content] .admin-settings-layout summary::after{content:"";width:9px;height:9px;border-inline-end:2px solid currentColor;border-block-end:2px solid currentColor;transform:rotate(45deg);margin-inline-start:auto;margin-inline-end:5px;flex:none}
+[dir="rtl"] [data-admin-content] .admin-settings-layout summary::after{transform:rotate(-45deg)}
+[data-admin-content] .admin-settings-layout details[open]>summary{margin-block-end:1rem;padding-block-end:.75rem;border-block-end:1px solid var(--admin-line)}
+[data-admin-content] .admin-settings-layout details[open]>summary::after{transform:rotate(225deg)}
+[dir="rtl"] [data-admin-content] .admin-settings-layout details[open]>summary::after{transform:rotate(135deg)}
+[data-admin-content] .admin-settings-item{background:var(--admin-muted);border-color:var(--admin-line);border-radius:14px;padding:1rem}
+[data-admin-content] :is(input,textarea,select)[class~="border"]:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]){border-radius:10px;border-color:#CFC6D8;min-height:44px}
+[data-admin-content] :is(input,textarea,select)[class~="border"]:focus{outline:2px solid #806335;outline-offset:2px}
+[data-admin-content] :is(input,textarea,select)[aria-invalid="true"]{border-color:#B91C1C!important}
+[data-admin-content] textarea{resize:vertical}
+[data-admin-ui] input[type="checkbox"]:not([data-admin-switch]),[data-admin-ui] input[type="radio"]{accent-color:var(--admin-accent);width:1.125rem;height:1.125rem;flex:none;vertical-align:middle}
+[data-admin-ui] input[type="checkbox"],[data-admin-ui] input[type="radio"]{cursor:pointer}
+[data-admin-ui] input[data-admin-switch]{appearance:none;position:relative;flex:none;width:44px;height:24px;border:1px solid #82788C;border-radius:999px;background:#DAD5DF;vertical-align:middle;transition:background .15s,border-color .15s;cursor:pointer}
+[data-admin-ui] input[data-admin-switch]::before{content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #241D2C45;transition:inset-inline-start .15s}
+[data-admin-ui] input[data-admin-switch]:checked{background:var(--admin-accent);border-color:var(--admin-accent)}
+[data-admin-ui] input[data-admin-switch]:checked::before{inset-inline-start:23px}
+[data-admin-ui] input[data-admin-switch]:disabled{opacity:.65;cursor:not-allowed}
+[data-admin-ui] .admin-toggle{min-height:44px;max-width:100%;padding:.45rem .75rem;border:1px solid var(--admin-line);border-radius:12px;background:#FAF8FC}
+[data-admin-content] .admin-settings-layout label:has(>input[data-admin-switch]){display:inline-flex;align-items:center;gap:.65rem;min-height:44px}
+[data-admin-content] button[class~="border"]:not([class~="underline"]){border-radius:10px;transition:background-color .15s,border-color .15s,box-shadow .15s}
+[data-admin-content] button[class~="border"]:not(:disabled):hover{box-shadow:0 0 0 2px #80633522}
+[data-admin-ui] button:focus-visible,[data-admin-ui] input:focus-visible,[data-admin-ui] summary:focus-visible{outline:2px solid #806335;outline-offset:3px}
+[data-admin-ui] button:disabled{cursor:not-allowed}
+@media(forced-colors:active){[data-admin-ui] input[data-admin-switch]{appearance:auto;width:1.125rem;height:1.125rem}[data-admin-ui] input[data-admin-switch]::before{display:none}}
