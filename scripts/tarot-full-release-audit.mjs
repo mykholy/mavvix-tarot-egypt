@@ -54,7 +54,7 @@ async function capturePublicCandidate({browser,base,urls,output,assert,pass}){
 }
 
 export async function fullReleaseAudit({admin,browser,base,a,assert,pass,output}){
- const guest=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),viewport=admin.viewportSize(),errors=[],onError=e=>errors.push(e.message);admin.on('pageerror',onError);
+ const evidence=[],guest=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),viewport=admin.viewportSize(),errors=[],onError=e=>errors.push(e.message);admin.on('pageerror',onError);
  try{
   const art=JSON.parse(await readFile('public/assets/tarot-egypt/generated/manifest.json','utf8'))['category-bracelets'];const derivative=await guest.request.get('/assets/tarot-egypt/generated/responsive/category-bracelets-'+art.sha256.slice(0,12)+'-v1-240.webp');assert.equal(derivative.status(),200);assert.match(derivative.headers()['content-type'],/^image\/webp/);assert.ok((await derivative.body()).length<art.bytes);pass('Responsive static WebP: fingerprinted derivative served and smaller than source');
   const responsivePage=await guest.newPage();try{await responsivePage.setViewportSize({width:390,height:900});await responsivePage.goto('/en/shop');const shopImages=responsivePage.locator('main article.group img');assert.ok(await shopImages.count()>=3);for(const i of [0,1]){assert.equal(await shopImages.nth(i).getAttribute('loading'),'eager');assert.equal(await shopImages.nth(i).getAttribute('fetchpriority'),'high');}for(let i=2,n=await shopImages.count();i<n;i++){assert.equal(await shopImages.nth(i).getAttribute('loading'),'lazy');assert.notEqual(await shopImages.nth(i).getAttribute('fetchpriority'),'high');}pass('Shop LCP: first two product images eager/high priority, remaining cards lazy');const source=await responsivePage.locator('main img[srcset*="/api/tarot-egypt/media/"]').first().getAttribute('srcset');assert.ok(source&&source.includes('?w=400 400w')&&source.includes('?w=480 480w'));const url=source.split(', ').find(x=>x.endsWith(' 400w')).split(' ')[0];const result=await guest.request.get(url);assert.equal(result.status(),200);assert.match(result.headers()['content-type'],/^image\/webp/);assert.ok((await result.body()).length>0);assert.equal((await guest.request.get(url.replace('w=400','w=401'))).status(),422);pass('Uploaded WebP narrow srcset: mobile markup, allowed image endpoint and invalid width rejection');}finally{await responsivePage.close();}
@@ -71,10 +71,12 @@ export async function fullReleaseAudit({admin,browser,base,a,assert,pass,output}
     assert.equal(await admin.getByRole('button',{name:lng==='ar'?'حفظ التعديلات':'Save changes',exact:true}).count(),0,lng+' '+label+' unexpectedly dirty');
     assert.equal(await admin.locator('main').count(),1,lng+' '+label+' main landmark');
     if(en==='Overview'||en==='Analytics'){await admin.getByRole('heading',{name:lng==='ar'?'أداء المتجر':'Store performance',exact:true}).waitFor();assert.equal(await admin.getByRole('heading',{name:/Tarot Egypt performance|أداء تاروت إيجيبت/}).count(),0);}
-    if(output&&[390,1440].includes(width))await admin.screenshot({path:join(output,'final-admin-'+lng+'-'+width+'-'+en.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.png'),animations:'disabled'});
+    const filename='final-admin-'+lng+'-'+width+'-'+en.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.png';
+    if(output)await admin.screenshot({path:join(output,filename),animations:'disabled',caret:'hide'});
+    evidence.push({module:en,locale:lng,width,overflow:false,unexpectedDirty:false,capture:output?filename:null});
     console.log('AUDIT_ADMIN '+lng+' '+width+' '+label);
    }
   }
-  assert.deepEqual(errors,[]);pass('All 29 admin modules mounted in both languages at 320/390/768/1440 (232 checks), no page errors, unsaved edits or horizontal document overflow; captures at 390 and 1440');
+  assert.deepEqual(errors,[]);assert.equal(evidence.length,modules.length*2*4);if(output)await writeFile(join(output,'admin-responsive-report.json'),JSON.stringify({scope:'Isolated synthetic release candidate; screenshots are evidence for human inspection, not production visual sign-off',total:evidence.length,results:evidence},null,2));pass('All 29 admin modules mounted in both languages at 320/390/768/1440 (232 checks), no page errors, unsaved edits or horizontal document overflow; captures at all four widths');
  }finally{admin.off('pageerror',onError);await guest.close();if(viewport)await admin.setViewportSize(viewport);await admin.goto(a);}
 }
