@@ -56,3 +56,17 @@ body{background:#F7F2E9;color:#241D2C}
 [data-admin-ui] button:focus-visible,[data-admin-ui] input:focus-visible,[data-admin-ui] summary:focus-visible{outline:2px solid #806335;outline-offset:3px}
 [data-admin-ui] button:disabled{cursor:not-allowed}
 @media(forced-colors:active){[data-admin-ui] input[data-admin-switch]{appearance:auto;width:1.125rem;height:1.125rem}[data-admin-ui] input[data-admin-switch]::before{display:none}}
+
+/* Shared admin interaction controls, including native file selection in every editor. */
+[data-admin-ui] .admin-icon-action,[data-admin-ui] button[aria-label="Move up"],[data-admin-ui] button[aria-label="Move down"],[data-admin-ui] button[aria-label="تحريك لأعلى"],[data-admin-ui] button[aria-label="تحريك لأسفل"],[data-admin-ui] button[aria-label="أعلى"],[data-admin-ui] button[aria-label="أسفل"]{display:inline-grid;place-items:center;min-width:44px;min-height:44px;border:1px solid #DAD3E2;border-radius:12px;background:#FAF8FC;color:#573B72;flex:none}
+[data-admin-ui] :is(button[data-admin-action="delete"],button[aria-label="Delete"],button[aria-label="حذف"],button[aria-label="Remove zone"],button[aria-label="حذف المحافظة"]){display:inline-grid;place-items:center;min-width:44px;min-height:44px;border:1px solid #F1CCCC;border-radius:12px;background:#FFF5F5;color:#991B1B;flex:none}
+[data-admin-ui] .admin-icon-action:disabled,[data-admin-ui] button:disabled{opacity:.5}
+[data-admin-ui] input[type="file"]:not(.hidden){display:block;width:100%;min-width:0;max-width:100%;min-height:48px;border:1px dashed #CFC6D8;border-radius:12px;background:#FAF8FC;padding:6px;color:#655B6B;font-size:.8rem;overflow:hidden}
+[data-admin-ui] input[type="file"]::file-selector-button{border:0;border-radius:8px;background:#573B72;color:white;min-height:38px;padding:0 14px;margin-inline-end:10px;font:inherit;font-weight:600;cursor:pointer}
+[data-admin-ui] input[type="file"]:disabled::file-selector-button{opacity:.5;cursor:not-allowed}
+[data-admin-ui] .admin-upload-panel{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;border:1px dashed #DAD3E2;border-radius:16px;background:#FAF8FC;padding:1rem}
+[data-admin-ui] .admin-upload-panel>div:last-child{min-width:min(100%,180px)}
+[data-admin-ui] .admin-switch-grid,[data-admin-ui] .admin-target-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:.65rem}
+[data-admin-ui] :is(.admin-switch-grid,.admin-target-grid)>label{display:flex;align-items:center;gap:.6rem;min-height:44px;border:1px solid #DAD3E2;border-radius:12px;padding:.6rem .75rem;background:#FAF8FC}
+[data-admin-ui] label:has(>input[data-admin-switch]){display:flex;align-items:center;gap:.65rem;min-height:44px}
+[data-admin-content] :is(input,textarea,select,button){scroll-margin-top:100px;scroll-margin-bottom:160px}
