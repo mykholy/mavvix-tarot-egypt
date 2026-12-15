@@ -1,22 +1,30 @@
-# Client delivery acceptance — Tarot Egypt
+# Love and Karma Spell — release handover and acceptance
 
-Mark a gate only with evidence from the deployed release, not merely an open PR.
+## Canonical URLs
+- Arabic: https://tarot-egypt.mavvix.com/ar
+- English: https://tarot-egypt.mavvix.com/en
+- Owner/staff administration: https://tarot-egypt.mavvix.com/ar/admin
+- English administration: https://tarot-egypt.mavvix.com/en/admin
 
-## Required before client handover
-- [ ] Combined main CI green; review all unresolved findings and record the exact deployed commit.
-- [ ] Run production backup, isolated restore drill and authenticated encrypted offsite copy. Confirm a rollback plan that preserves new orders.
-- [ ] Run Forge deployment preflight; verify PM2 single worker, actual persistent database and HTTPS origin. Never reseed an existing production DB.
-- [ ] Run `node scripts/tarot-release-smoke.mjs https://<actual-origin>` after deployment. It makes 19 anonymous GET checks, does not follow redirects, send credentials, create orders or bookings, or print response bodies. It is HTTP availability only, not visual or functional acceptance.
-- [ ] Manual AR/EN browser acceptance at 320, 390, 768 and 1440 CSS px: home, shop, product, checkout, sessions, account, tracking and admin; check layout, focus, labels, touch targets, reduced motion and console errors.
-- [ ] Test checkout and booking on a separate QA database; owner confirms actual availability, delivery charges, payment addresses, email/WhatsApp, prices, policies and opening hours. Do not fabricate live payments or bookings.
-- [ ] Confirm initial owner access via secure channel, moderator roles, audit records, media editing and customer isolation. Never put passwords in GitHub or public handover documents.
-- [ ] Confirm approved imagery and sellable catalog; sample/request-only products must not imply available stock. Verify accurate domain, contact details and public metadata.
-- [ ] Record dependency advisories, remediation or documented acceptance, and production secret hygiene. Security CI alone is insufficient.
-- [ ] Obtain client sign-off on visuals and content; share URLs, administration walkthrough and support contacts.
+These are the delivery URLs for the existing deployment. Do not include credentials in this document, issue comments or public messages.
 
-## Merchandising verification
-- [ ] Check Launch configuration review: real product images, sale pricing, published category relationships, session prices and empty catalog showcases. An on-request product may legitimately have no sale price; verify its display and contact flow.
-- [ ] Verify requested courses, exclusive offers, salts and sprays, and seasonal sections in both languages with approved content. A catalog showcase is not an LMS or course-delivery system; confirm the required fulfillment flow separately.
+## Operator before release
 
-## Expanded scope / separate acceptance
-Sales assignment, staff performance, visitor conversion instrumentation, ad pixels, optional AI and notification providers can be phased after launch only if the client approves the revised scope. No external tracking or messaging without consent, configuration and applicable platform eligibility. Do not mark agreed functionality complete merely because this checklist exists.
+1. Confirm exact final main SHA and green Node 22 / 22.14, security and pixel workflow gates. Candidate screenshots and synthetic data do not certify production.
+2. Confirm the actual persistent SQLite path, current Forge mode (standard checkout or native release), PM2 process and Node version. Do not use an empty database or replace the persistent file.
+3. As the deployment owner, use the existing online backup and isolated restore scripts in [production deployment](production-deployment.md). Record snapshot verification and table count; retain encrypted offsite copies independently. A drill must never overwrite the live database.
+4. Review the 29 flags in [feature entitlements](feature-entitlements.md). Six additional features default off; maintain agreed client functions. Preserve existing customer obligations. Do not replace the whole production .env with the example. Keep provider integrations disabled unless approved.
+5. Use the correct Forge deployment procedure only after backup and owner approval. Verify application readiness, running release directory, source revision and build provenance. Run node scripts/tarot-release-smoke.mjs https://tarot-egypt.mavvix.com (19 read-only public checks). Restore any temporary edge/security changes.
+6. Verify actual owner login, rotate previously shared credentials through the supported owner procedure, confirm former credentials no longer authenticate, remove unneeded staff access, and keep secrets private. Confirm private repository visibility as approved at release.
+
+## Client content and operational acceptance
+
+- Confirm the actual Arabic/English brand, logo, categories, contact, policies and catalog. Use the Excel workbook as a collection format, not as direct CSV import. Prepare and preview CSV with actual SKUs, media IDs, names, variant prices and available quantities. Never invent stock or publish illustrative data as real inventory.
+- For courses and services purchased through the store: use product fulfillment digital or service, respectively. A nonphysical-only cart has zero shipping and no address; mixed carts retain physical shipping. Confirm delivery instructions, availability and manual post-payment fulfillment. This is not an LMS or automated course access.
+- Confirm actual InstaPay/Vodafone Cash recipients and payment proof process; manual transfer verification is not automated payment capture. Approve shipping fees, regions, delivery windows, booking calendar and existing refund obligations.
+- Review the storefront and admin on AR/EN phone and desktop. Run all write tests (product edit/save/discard, checkout, payment proof, cancellation/refund, service fulfillment and role changes) only on an isolated QA deployment with a separate database and approved synthetic data, with external providers disabled. Never run write tests against the live database, even with test accounts. Production verification is read-only until authorized real business operations begin.
+- Review final Lighthouse scores on candidate and actual deployment. Record mobile performance exceptions if 90+ is not achieved; do not market the score as certified. Record manual visual sign-off independently of automated screenshot checks.
+
+## Handover
+
+Demonstrate catalog/variant/media management, content and homepage controls, shipping, order and payment management, booking, roles and permissions, and the difference between product-based courses/services and appointment booking. Explain who handles support and fulfillment. Supply login privately after secure rotation. Record accepted scope, any explicit exceptions and client sign-off; defer advanced messaging, CAPI, full AI agent, offline PWA and additional marketing integrations as agreed.

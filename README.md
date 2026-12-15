@@ -1,6 +1,6 @@
 # Tarot Egypt — standalone application
 
-Private client project extracted from the tested commercial release 052c3b61f0fa132f39dddb5153b4234359d1cf69.
+Client-specific application extracted from the tested commercial release 052c3b61f0fa132f39dddb5153b4234359d1cf69.
 Next.js / TypeScript / Node 22 / SQLite. Includes bilingual storefront, 48 initial products, sessions, admin CMS and analytics, order/booking tracking and 35 local WebP assets. No other Mavvix sites, demo factory database, preview API, or shared customer data are included. The existing production database is not part of this source distribution.
 
 ## Configure
@@ -15,7 +15,7 @@ npm run build
 npm run start -- -p 3000
 ```
 
-Root redirects to /ar/tarot-egypt. English is /en/tarot-egypt; admin is /ar/tarot-egypt/admin. Legacy Tarot preview/studio URLs redirect to the corresponding live routes. All routes use the dedicated database. New empty DBs are initialized on first request; existing seed versions preserve owner edits. For controlled deployments, use `npm run db:migrate` after building. It includes versioned idempotent seeds (the `db:seed` command is an alias); it refuses unknown/legacy databases and requires explicit authorization for a new database. See docs/production-deployment.md.
+Root redirects to `/ar`. English is `/en`; admin is `/ar/admin` or `/en/admin`. Use these canonical URLs for client delivery. All routes use the dedicated database. Use an isolated database for local QA; never initialize or reseed an existing client database. Existing seed versions preserve owner edits. For controlled deployments, use `npm run db:migrate` after building. It includes versioned idempotent seeds (the `db:seed` command is an alias); it refuses unknown/legacy databases and requires explicit authorization for a new database. See docs/production-deployment.md.
 
 ## Existing customer data and cutover
 
@@ -28,3 +28,9 @@ Create an independent Node application site and configure the HTTPS domain, pers
 ## Repository transfer
 
 Export the isolated release branch with git archive and initialize a **new** private Git repository from the archive. Do not push the branch itself or its history; its parent is the original Mavvix demo factory repository. The CI workflow also produces a clean ZIP after checks pass.
+
+## Client delivery and operations
+
+- [Production deployment](docs/production-deployment.md): Forge, persistent storage, verified backup and isolated restore.
+- [Feature flags](docs/feature-entitlements.md): 29 server-controlled modules; six optional defaults off. Restart the real application process after changing its environment.
+- [Client acceptance and handover](docs/client-delivery-checklist.md): operator and client checklist. A green CI is not production approval.
