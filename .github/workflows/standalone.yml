@@ -23,11 +23,17 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+      - name: Trust only the checked-out CI workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: npm ci
       - run: npm run test:media
       - run: node --test scripts/tarot-image-optimization.test.mjs
       - run: npm run typecheck
+      - name: Verify tracked files after type generation
+        run: git diff --exit-code HEAD --
       - run: npm run build
+      - name: Verify tracked files after production build
+        run: git diff --exit-code HEAD --
       - run: npm run test:db
       - run: npm run test:backup
       - run: bash -n scripts/forge-deploy.sh
