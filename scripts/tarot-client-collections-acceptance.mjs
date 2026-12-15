@@ -11,13 +11,19 @@ export async function clientCollectionsAcceptance({admin,operator,browser,base,a
   assert.equal(await admin.getByTestId('category-metric-3').textContent(),String(before.config.products.filter(p=>p.visible).length));
   assert.equal((await successful(operator,{action:'read'})).revision,before.revision);
   await successful(operator,{action:'save',revision:before.revision,config:{...before.config,categories:[...before.config.categories,{id,name,image:null,visible:true}],blocks:[...before.config.blocks,{id:blockId,title:name,description:{ar:'',en:''},visible:true,image:null,catalog:{category:id,limit:8}}]}});
+  // The fixture was saved through a separate API context; reload before editing to obtain its revision.
+  await admin.goto(a);
   await admin.getByRole('navigation',{name:'Admin navigation'}).getByRole('button',{name:'Sections',exact:true}).click();
   const preset=admin.getByTestId('homepage-order-preset');await preset.waitFor();const unordered=await successful(operator,{action:'read'});
   await preset.getByRole('button',{name:'Apply recommended order',exact:true}).click();
   assert.equal((await successful(operator,{action:'read'})).revision,unordered.revision);
   const save=admin.getByRole('button',{name:'Save changes',exact:true});
-  if(await save.count()){await save.click();await save.waitFor({state:'hidden'});}
+  await save.waitFor({state:'visible'});
+  await save.click();
+  await admin.getByText('Saved and updated successfully.',{exact:true}).waitFor();
+  await save.waitFor({state:'hidden'});
   const ordered=await successful(operator,{action:'read'});
+  assert.ok(ordered.revision>unordered.revision,'Homepage order must be persisted');
   assert.deepEqual([...ordered.config.blocks].sort((a,b)=>a.id.localeCompare(b.id)),[...unordered.config.blocks].sort((a,b)=>a.id.localeCompare(b.id)));
   assert.ok(ordered.config.blocks.findIndex(b=>b.id==='collections')<ordered.config.blocks.findIndex(b=>b.id===blockId));
   await open();
