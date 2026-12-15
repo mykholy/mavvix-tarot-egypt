@@ -1,4 +1,5 @@
 'use client';
+import {CustomCtaUrlField} from './CustomCtaUrlField';
 import {useState,type ReactNode} from 'react';
 import {Plus,ChevronUp,ChevronDown,ExternalLink,Search,LayoutTemplate} from 'lucide-react';
 import type {Campaign,CampaignSection} from '@/lib/tarot-egypt/campaign-model';
@@ -19,7 +20,7 @@ export function CampaignBuilder({locale,config,onChange,renderImage}:{locale:Lan
  const patch=(v:Partial<Campaign>)=>{if(c)onChange(items.map(x=>x===c?{...x,...v}:x))};
  const section=(id:string,v:Partial<CampaignSection>)=>{if(c)patch({sections:c.sections.map(s=>s.id===id?{...s,...v}:s)})};
  const bilingual=(label:string,v:{ar:string;en:string},change:(v:{ar:string;en:string})=>void,long=false)=><fieldset className="grid md:grid-cols-2 gap-3"><legend className="text-sm font-semibold">{label}</legend>{(['ar','en'] as const).map(l=><label key={l} className="text-xs">{l==='ar'?'العربية':'English'}{long?<textarea className={field} rows={3} dir={l==='ar'?'rtl':'ltr'} maxLength={3000} value={v[l]} onChange={e=>change({...v,[l]:e.target.value})}/>:<input className={field} dir={l==='ar'?'rtl':'ltr'} maxLength={180} value={v[l]} onChange={e=>change({...v,[l]:e.target.value})}/>}</label>)}</fieldset>;
- const target=(v:Campaign['cta'],change:(v:Campaign['cta'])=>void)=><div className="space-y-3">{bilingual(t('نص الزر','Button label'),v.label,label=>change({...v,label}))}<label className="text-sm">{t('وجهة الزر','Button destination')}<select className={field} value={v.target} onChange={e=>change({...v,target:e.target.value as Campaign['cta']['target']})}>{targets.map(x=><option key={x}>{x}</option>)}</select></label></div>;
+ const target=(v:Campaign['cta'],change:(v:Campaign['cta'])=>void)=><div className="space-y-3">{bilingual(t('نص الزر','Button label'),v.label,label=>change({...v,label}))}<label className="text-sm">{t('وجهة الزر','Button destination')}<select className={field} value={v.target} onChange={e=>change({...v,target:e.target.value as Campaign['cta']['target']})}>{targets.map(x=><option key={x}>{x}</option>)}</select></label><CustomCtaUrlField locale={locale} value={v.customUrl} onChange={customUrl=>change({...v,customUrl})}/></div>;
  const add=()=>{const next=create();onChange([next,...items]);setSelected(next.id)};
  const move=(i:number,n:number)=>{if(!c)return;const arr=[...c.sections];[arr[i],arr[i+n]]=[arr[i+n],arr[i]];patch({sections:arr})};
  const results=items.filter(x=>!query.trim()||(x.id+' '+x.title.ar+' '+x.title.en).toLowerCase().includes(query.toLowerCase()));

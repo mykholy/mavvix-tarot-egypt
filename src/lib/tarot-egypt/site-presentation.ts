@@ -1,3 +1,4 @@
+import {customCtaUrlSchema} from './cta-url';
 import {z} from 'zod';
 export const navigationKeys=['home','shop','gifts','sessions','journal','guide','about','track','account'] as const;
 export const pageKeys=['shop','gifts','sessions','journal','guide','about','faq','contact','track','privacy','terms'] as const;
@@ -18,7 +19,7 @@ export function navigationLinks(value:SitePresentation|undefined,locale:'ar'|'en
 export function pageHeading(value:SitePresentation|undefined,key:PageKey,locale:'ar'|'en',fallback:string){return value?.headings[key]?.[locale]??fallback;}
 
 const giftCardKeys=['occasion','soft','heritage'] as const;
-const giftCardSchema=z.object({id:z.enum(giftCardKeys),title:titleCopy,cta:navCopy,image:z.string().regex(/^[a-f0-9]{64}$/).nullable(),category:z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/).nullable(),visible:z.boolean()}).strict();
+const giftCardSchema=z.object({id:z.enum(giftCardKeys),title:titleCopy,cta:navCopy,customUrl:customCtaUrlSchema.optional(),image:z.string().regex(/^[a-f0-9]{64}$/).nullable(),category:z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/).nullable(),visible:z.boolean()}).strict();
 export const giftCardsSchema=z.array(giftCardSchema).max(3).refine(items=>new Set(items.map(x=>x.id)).size===items.length);
 export type GiftCard=z.infer<typeof giftCardSchema>;
 export const giftCardArt={occasion:'editorial-gifts',soft:'feature-rose-collection',heritage:'category-jewelry'} as const;
