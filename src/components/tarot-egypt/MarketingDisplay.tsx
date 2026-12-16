@@ -1,7 +1,7 @@
 'use client';
 import {ctaHref} from '@/lib/tarot-egypt/cta-url';
 import {useEffect,useRef,useState} from 'react';
-import Link from 'next/link';
+import Link from './StoreLink';
 import {ArrowUpRight,X} from 'lucide-react';
 import type {Lang} from '@/lib/tarot-egypt/content';
 import {isScheduled,type Marketing} from '@/lib/tarot-egypt/marketing-model';

@@ -1,7 +1,7 @@
 'use client';
 import {ctaHref} from '@/lib/tarot-egypt/cta-url';
 import {useState,useEffect,useSyncExternalStore,type CSSProperties,type FormEvent} from 'react';
-import Link from 'next/link';
+import Link from './StoreLink';
 import {ShoppingBag,Menu,X,Globe2,ArrowUpRight,Search,MessageCircle,Minus,Plus,ChevronRight,Heart,CalendarDays,SlidersHorizontal} from 'lucide-react';
 import type {Lang} from '@/lib/tarot-egypt/content';
 import {ordersEnabled,bookingsEnabled,publicPathEnabled,type FeatureFlags} from '@/lib/tarot-egypt/feature-policy';
@@ -63,7 +63,26 @@ export function LiveStorefront({locale,initial,path,customerSignedIn=false,aiEna
  const product=config.products.find(p=>p.id===path[1]);const chosen=product?.variations?.items.find(v=>v.id===selectedVariant);
  const wrap='max-w-7xl mx-auto px-4 sm:px-8 py-10 sm:py-14 md:py-20';
  const whatsapp=config.whatsapp?'https://wa.me/'+config.whatsapp:'';
- function card(p:LiveProduct,priority=false){return <article key={p.id} className="group relative min-w-0 flex flex-col border border-[#D8CCB9] bg-white overflow-hidden rounded-2xl shadow-sm"><button type="button" aria-label={t('المفضلة','Favorite')+' '+p.name[locale]} aria-pressed={favorites.includes(p.id)} onClick={()=>setFavorites(v=>v.includes(p.id)?v.filter(id=>id!==p.id):[...v,p.id])} className="absolute z-10 top-2 end-2 rounded-full bg-white/95 size-11 grid place-items-center text-[#53152D] shadow-sm"><Heart size={19} fill={favorites.includes(p.id)?'currentColor':'none'}/></button><Link href={base+'/products/'+p.id}><Picture id={p.image} alt={p.name[locale]} eager={priority} sizes={view==='campaigns'?'(min-width:1280px) 288px, (min-width:1024px) 25vw, (min-width:380px) calc(50vw - 24px), calc(100vw - 40px)':'(min-width:1280px) 288px, (min-width:1024px) 25vw, calc(50vw - 24px)'} className="aspect-[4/5] product-card-image"/></Link><div className="flex flex-1 flex-col p-3 sm:p-4"><Link href={base+'/products/'+p.id} className="font-serif text-base sm:text-lg leading-snug block break-words">{p.name[locale]}</Link><p className="mt-2 font-semibold">{p.variations&&t('من ','From ')}{cash(locale,p.price??0)}</p>{p.requestOnly&&<p className="text-xs text-[#655B6B] mt-1">{t('التوفر يؤكد عند الطلب','Availability confirmed on request')}</p>}{p.illustrativeImage&&<p className="text-xs text-[#655B6B] mt-1">{t('تصوير توضيحي للتصميم','Illustrative design imagery')}</p>}<div className="mt-auto pt-3">{p.variations?<Link href={base+'/products/'+p.id} className={btn+' w-full min-h-11 justify-center text-center'}>{t('اختاري المواصفات','Choose options')}</Link>:<button type="button" disabled={!purchaseEnabled||!p.stock&&!p.requestOnly} onClick={()=>{add(p,1);setBag(true)}} className={btn+' w-full min-h-11 justify-center text-center'}><ShoppingBag size={16} className="shrink-0"/>{!purchaseEnabled?t('الشراء متوقف مؤقتاً','Purchases paused'):p.requestOnly?t('اطلبي القطعة','Request item'):p.stock?t('أضيفي للسلة','Add to bag'):t('غير متوفر','Out of stock')}</button>}</div></div></article>;}
+ function card(p:LiveProduct,priority=false){
+ const url=base+'/products/'+p.id,categoryName=config.categories.find(c=>c.id===p.category)?.name[locale],isFavorite=favorites.includes(p.id),inStock=p.stock>0;
+ const availableText=p.requestOnly?t('متاح عند الطلب','On request'):inStock?t('متوفر','In stock'):t('غير متوفر','Out of stock');
+ return <article key={p.id} data-testid="store-product-card" className="group store-product-card relative min-w-0 flex flex-col bg-white">
+ <div className="relative store-product-media">
+ <Link href={url} data-testid="product-image-link" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={p.name[locale]}>
+ <Picture id={p.image} alt={p.name[locale]} eager={priority} sizes={view==='campaigns'?'(min-width:1280px) 288px, (min-width:1024px) 25vw, (min-width:380px) calc(50vw - 24px), calc(100vw - 40px)':'(min-width:1280px) 288px, (min-width:1024px) 25vw, calc(50vw - 24px)'} className="aspect-square product-card-image"/>
+ </Link>
+ <button type="button" aria-label={t('المفضلة','Favorite')+' '+p.name[locale]} aria-pressed={isFavorite} onClick={()=>setFavorites(v=>v.includes(p.id)?v.filter(id=>id!==p.id):[...v,p.id])} className="absolute z-10 top-2 end-2 rounded-full bg-white/95 size-11 grid place-items-center text-[#53152D] shadow-sm border border-[#E9E0D1]"><Heart size={19} fill={isFavorite?'currentColor':'none'}/></button>
+ </div>
+ <div className="flex flex-1 flex-col p-3 sm:p-4 gap-2 min-w-0">
+ {categoryName&&<p className="text-[11px] sm:text-xs font-medium text-[#806335] leading-snug break-words">{categoryName}</p>}
+ <Link href={url} data-testid="product-name-link" className="font-serif text-sm sm:text-lg font-semibold leading-snug block break-words hover:underline underline-offset-4">{p.name[locale]}</Link>
+ <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><p className="text-base sm:text-xl font-semibold tabular-nums break-words text-[#241D2C]">{p.variations&&<span className="text-xs font-normal text-[#655B6B]">{t('من ','From ')}</span>}{p.price===null?t('السعر عند الطلب','Price on request'):cash(locale,p.price)}</p></div>
+ <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#655B6B]"><span aria-hidden="true" className={'size-1.5 rounded-full shrink-0 '+(p.requestOnly?'bg-[#A27B36]':inStock?'bg-[#28734C]':'bg-[#9B929D]')}/><span>{availableText}</span></div>
+ {p.requestOnly&&<p className="text-[11px] text-[#655B6B]">{t('التوفر يؤكد عند الطلب','Availability confirmed on request')}</p>}
+ {p.illustrativeImage&&<p className="text-[11px] text-[#655B6B]">{t('تصوير توضيحي للتصميم','Illustrative design imagery')}</p>}
+ <div className="mt-auto pt-2">{p.variations?<Link href={url} className="store-product-cta">{t('اختاري المواصفات','Choose options')}<ArrowUpRight size={15} className="shrink-0" aria-hidden="true"/></Link>:<button type="button" disabled={!purchaseEnabled||!p.stock&&!p.requestOnly} onClick={()=>{add(p,1);setBag(true)}} className="store-product-cta"><ShoppingBag size={15} className="shrink-0" aria-hidden="true"/>{!purchaseEnabled?t('الشراء متوقف مؤقتاً','Purchases paused'):p.requestOnly?t('اطلبي القطعة','Request item'):p.stock?t('أضيفي للسلة','Add to bag'):t('غير متوفر','Out of stock')}</button>}</div>
+ </div></article>;
+ }
  const grid=(ps:LiveProduct[],prioritizeFirstRow=false)=>ps.length?<div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">{ps.map((p,i)=>card(p,prioritizeFirstRow&&i<2))}</div>:<div className="border border-[#D8CCB9] rounded-xl p-8 bg-white text-center"><BrandIcon name="crystal" className="mx-auto w-12 h-12 text-[#806335]"/><p className="mt-4">{t('لا توجد قطع متاحة في هذه المجموعة حالياً.','No pieces are available in this collection right now.')}</p>{whatsapp&&<a href={whatsapp} target="_blank" rel="noreferrer" className={btn+' mt-4'}>{t('تواصلي معنا','Contact us')}</a>}</div>;
  const homeProducts=(ps:LiveProduct[],label:string)=>ps.length?<HomeRail locale={locale} label={label}>{ps.map(p=>card(p))}</HomeRail>:grid(ps);
  const serviceCount=config.services.length;
