@@ -1,7 +1,7 @@
 'use client';
 import {ctaHref} from '@/lib/tarot-egypt/cta-url';
 import {useState,useEffect,useRef,useId,type FormEvent,type ReactNode} from 'react';
-import Link from 'next/link';
+import Link from './StoreLink';
 import {ArrowUpRight,ChevronLeft,ChevronRight,Pause,Play,CheckCircle2,CalendarDays,Copy,Search,MessageCircle,Sun,Gift,Heart,UserRound,MapPin} from 'lucide-react';
 import type {Lang} from '@/lib/tarot-egypt/content';
 import {cairoNow,imagePath,initialZodiac,type LiveConfig,type LiveService,type OrderStatus} from '@/lib/tarot-egypt/live-model';

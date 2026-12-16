@@ -11,6 +11,7 @@ import {adminShippingAcceptance} from './tarot-admin-shipping-acceptance.mjs';
 import {checkoutCountryAcceptance} from './tarot-checkout-country-acceptance.mjs';
 import {adminInlineValidationAcceptance} from './tarot-admin-inline-validation-acceptance.mjs';
 import {clientCollectionsAcceptance} from './tarot-client-collections-acceptance.mjs';
+import {storefrontNavigationAcceptance} from './tarot-storefront-navigation-acceptance.mjs';
 import {scopedCatalogAcceptance} from './tarot-scoped-catalog-acceptance.mjs';
 import {fulfilmentPermissionsAcceptance} from './tarot-fulfilment-permissions-acceptance.mjs';
 import {bookingPermissionsAcceptance} from './tarot-booking-permissions-acceptance.mjs';
@@ -152,6 +153,7 @@ try{
  await adminShowcaseAcceptance({admin,operator,browser,base,a,successful,assert,pass});
  await lunarZodiacAcceptance({admin,operator,browser,base,a,successful,assert,pass,output});
  await clientCollectionsAcceptance({admin,operator,browser,base,a,successful,assert,pass});
+ await storefrontNavigationAcceptance({browser,base,assert,pass,output});
  await adminInlineValidationAcceptance({admin,operator,a,successful,assert,pass});
  await checkoutCountryAcceptance({browser,base,assert,pass,output});
  await adminShippingAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});
@@ -380,6 +382,18 @@ pass('RBAC: isolated staff interface, order-only search, finance redaction, forb
  const marketingState=await successful(restart,{action:'read'});const popupVersion=randomUUID(),bannerVersion=randomUUID();
  marketingState.config.marketing={banner:{enabled:true,message:{ar:'إعلان اختبار',en:'QA seasonal announcement'},cta:null,schedule:{start:null,end:null},style:'gold',motion:false,dismissible:true,version:bannerVersion},popup:{enabled:true,title:{ar:'عرض اختبار',en:'QA campaign offer'},body:{ar:'عرض تجريبي',en:'Explore our collection'},image:null,cta:{label:{ar:'تسوقي',en:'Browse collection'},target:'shop'},schedule:{start:null,end:null},delaySeconds:5,frequency:'session',pages:['shop'],version:popupVersion}};
  await successful(restart,{action:'save',revision:marketingState.revision,config:marketingState.config});await page.goto(p+'/shop');await page.getByText('QA seasonal announcement',{exact:true}).waitFor();await page.getByRole('button',{name:'Dismiss announcement'}).click();const offer=page.getByRole('dialog',{name:'Special offer'});await offer.waitFor({timeout:10000});assert.equal(await offer.getByTestId('marketing-popup-brand').textContent(),marketingState.config.brand.en);await page.keyboard.press('Escape');await offer.waitFor({state:'hidden'});await page.reload();await page.getByTestId('marketing-banner').waitFor({state:'hidden'});assert.equal(await page.getByTestId('marketing-banner').count(),0);await page.waitForTimeout(5500);assert.equal(await page.getByRole('dialog',{name:'Special offer'}).count(),0);
+ const limitedStorage=await browser.newContext({baseURL:base,reducedMotion:'reduce'});try{
+  await limitedStorage.addInitScript(()=>{Storage.prototype.getItem=function(){throw Error('blocked')};Storage.prototype.setItem=function(){throw Error('blocked')}});
+  const limited=await limitedStorage.newPage();await limited.goto(p+'/shop');await limited.getByRole('button',{name:'Dismiss announcement'}).click();
+  await limited.getByRole('dialog',{name:'Special offer'}).waitFor({timeout:10000});await limited.keyboard.press('Escape');
+  await limited.getByTestId('store-home-link').click();await limited.waitForURL(u=>u.pathname===p);await limited.getByRole('navigation',{name:'Explore the boutique'}).locator('a[href="'+p+'/shop"]').click();await limited.waitForURL(u=>u.pathname===p+'/shop');
+  await limited.waitForTimeout(5500);assert.equal(await limited.getByTestId('marketing-banner').count(),0);assert.equal(await limited.getByRole('dialog',{name:'Special offer'}).count(),0);
+ }finally{await limitedStorage.close()}
+ const noMarkers=await browser.newContext({baseURL:base,reducedMotion:'reduce'});try{
+  await noMarkers.addInitScript(()=>{Storage.prototype.getItem=function(){throw Error('blocked')};Storage.prototype.setItem=function(){throw Error('blocked')};Object.defineProperty(document,'cookie',{get:()=>'',set:()=>{}})});
+  const limited=await noMarkers.newPage();await limited.goto(p+'/shop');await limited.waitForTimeout(5500);assert.equal(await limited.getByRole('dialog',{name:'Special offer'}).count(),0);
+ }finally{await noMarkers.close()}
+ pass('Marketing session marker survives native navigation when storage fails; automatic popup suppressed when persistence unavailable');
  const scheduled=await successful(restart,{action:'read'});scheduled.config.marketing.banner.schedule={start:new Date(Date.now()+3600000).toISOString(),end:null};scheduled.config.marketing.popup.schedule={start:null,end:new Date(Date.now()-3600000).toISOString()};await successful(restart,{action:'save',revision:scheduled.revision,config:scheduled.config});await page.goto(p+'/shop');assert.equal(await page.getByText('QA seasonal announcement',{exact:true}).count(),0);assert.equal(await page.getByRole('dialog',{name:'Special offer'}).count(),0);pass('Marketing display: scheduled banner and delayed popup, page targeting, Escape dismiss, session frequency, future/expired campaigns hidden');
 
  const campaignState=await successful(restart,{action:'read'});const campaignMedia=campaignState.config.products.find(x=>x.id==='qa-product').image;

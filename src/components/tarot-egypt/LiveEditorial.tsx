@@ -1,7 +1,7 @@
 'use client';
 import {ctaHref} from '@/lib/tarot-egypt/cta-url';
 import {useState} from 'react';
-import Link from 'next/link';
+import Link from './StoreLink';
 import {Facebook,Instagram,Youtube,Globe2,Mail,Phone,ChevronDown,Plus,Minus,Search,ArrowUpRight,Gift,PackageCheck,CalendarDays,ShieldCheck} from 'lucide-react';
 import type {Lang} from '@/lib/tarot-egypt/content';
 import type {LiveConfig} from '@/lib/tarot-egypt/live-model';
