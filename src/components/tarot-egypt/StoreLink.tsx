@@ -1,7 +1,17 @@
+'use client';
 import type {ComponentPropsWithoutRef} from 'react';
-/**
- * Critical public navigation uses a real document request. This works even
- * if an intermediary rejects or incorrectly caches Next's RSC navigation.
- * Do not intercept modified clicks or replace external destinations.
- */
-export default function StoreLink(props:ComponentPropsWithoutRef<'a'>){return <a {...props}/>;}
+import {cartNeedsNavigationWarning} from './store-cart';
+/** Native document navigation, even when RSC requests fail. Preserve ordinary
+ * modified clicks; warn only when a same-tab navigation would lose a memory-only bag. */
+export default function StoreLink({onClick,...props}:ComponentPropsWithoutRef<'a'>){
+ return <a {...props} onClick={event=>{
+  const anchor=event.currentTarget;
+  if(!event.defaultPrevented&&event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey&&(!anchor.target||anchor.target==='_self')&&!anchor.hasAttribute('download')){
+   const url=new URL(anchor.href,location.href);
+   if(['http:','https:'].includes(url.protocol)&&!(url.origin===location.origin&&url.pathname===location.pathname&&url.search===location.search&&url.hash)&&cartNeedsNavigationWarning()){
+    if(!window.confirm(document.documentElement.lang==='ar'?'المتصفح لا يحفظ السلة. قد تفقدين محتوياتها عند الانتقال. هل تريدين المتابعة؟':'Your browser cannot save the shopping bag. Leaving may clear it. Continue?')){event.preventDefault();return;}
+   }
+  }
+  onClick?.(event);
+ }}/>;
+}

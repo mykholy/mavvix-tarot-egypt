@@ -24,5 +24,18 @@ export async function storefrontNavigationAcceptance({browser,base,assert,pass,o
    await clickTo(page.getByTestId('footer-home-link'),home);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   }finally{await ctx.close();}
  }
+ // A browser that allows reads but rejects writes must not silently discard the bag.
+ const degraded=await browser.newContext({baseURL:base,viewport:{width:390,height:900},reducedMotion:'reduce'});
+ try{
+  await degraded.addInitScript(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='tarot-egypt-live-cart')throw new Error('storage write blocked');return original.call(this,k,v)}});
+  const page=await degraded.newPage();await page.goto('/en/shop');
+  await page.getByTestId('store-product-card').locator('button.store-product-cta:not([disabled])').first().click();
+  const bag=page.getByRole('dialog',{name:'Shopping bag'});await bag.waitFor();await bag.getByText('1 items',{exact:true}).waitFor();await bag.getByRole('button',{name:'Close',exact:true}).click();
+  let warned=false;page.once('dialog',async dialog=>{warned=dialog.type()==='confirm'&&dialog.message().includes('shopping bag');await dialog.dismiss()});
+  await page.getByTestId('store-home-link').click();assert.equal(warned,true);assert.equal(new URL(page.url()).pathname,'/en/shop');
+  await page.getByRole('button',{name:'Shopping bag',exact:true}).click();await bag.getByText('1 items',{exact:true}).waitFor();
+  await bag.getByRole('button',{name:'Close',exact:true}).click();page.once('dialog',dialog=>dialog.accept());
+  await Promise.all([page.waitForURL(u=>u.pathname==='/en'),page.getByTestId('store-home-link').click()]);
+ }finally{await degraded.close()}
  pass('Storefront actual-click navigation: logo, mobile drawer logo/menu, desktop navigation, quick sections, collections, product image and footer in AR/EN; RSC blocked; card contain and no overflow');
 }

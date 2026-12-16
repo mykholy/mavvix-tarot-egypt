@@ -18,9 +18,7 @@ import {SocialIcon,SocialLinks,FAQ,ArticleGrid,ArticleDetail,GiftOccasions,Servi
 import {allowedCheckoutCountries} from '@/lib/tarot-egypt/checkout-countries.mjs';
 import type {FieldIssue} from '@/lib/tarot-egypt/field-validation';
 import {RequestError,tx,cash,btn,field,Picture,SectionHeading,LiveSlider,CustomerFields,formCustomer,formAddress,useRequestId,call,ReceiptPanel,BookingRequest,Tracking,InteractiveTools,ZodiacDirectory,errorText,type Receipt} from './LiveShared';
-type Cart=Record<string,number>;const key='tarot-egypt-live-cart';let fallback='{}';
-function snap(){try{return sessionStorage.getItem(key)??'{}'}catch{return fallback}}function subscribe(cb:()=>void){window.addEventListener('tarot-live-cart',cb);return()=>window.removeEventListener('tarot-live-cart',cb)}function parse(raw:string):Cart{try{return Object.fromEntries(Object.entries(JSON.parse(raw)).filter(([id,n])=>/^[a-z0-9-]{1,60}(?::[a-z0-9-]{1,60})?$/.test(id)&&typeof n==='number'&&Number.isInteger(n)&&n>0&&n<=50)) as Cart}catch{return {}}}
-function updateCart(c:Cart){fallback=JSON.stringify(c);try{sessionStorage.setItem(key,fallback)}catch{}window.dispatchEvent(new Event('tarot-live-cart'))}
+import {snap,subscribe,parse,updateCart} from './store-cart';
 const knownArt=['stones','bracelets','jewelry','incense','oils','gifts','decor'];
 import {AnnouncementBar,MarketingPopup} from './MarketingDisplay';
 import {CampaignPage} from './CampaignPage';

@@ -6,9 +6,12 @@ import {ArrowUpRight,X} from 'lucide-react';
 import type {Lang} from '@/lib/tarot-egypt/content';
 import {isScheduled,type Marketing} from '@/lib/tarot-egypt/marketing-model';
 import {Picture,tx,btn} from './LiveShared';
-const memory=new Map<string,number>();
-function read(key:string,kind:'session'|'local'){try{return Number((kind==='session'?sessionStorage:localStorage).getItem(key)||0)}catch{return memory.get(key)||0}}
-function write(key:string,kind:'session'|'local'){const now=Date.now();memory.set(key,now);try{(kind==='session'?sessionStorage:localStorage).setItem(key,String(now))}catch{}}
+// Session-only preference cookie is a fallback when sessionStorage is unavailable.
+// No long-lived tracking cookie: daily/weekly offers are suppressed if localStorage cannot persist.
+const cookieKey=(key:string)=>/^te-(banner|popup)-[0-9a-f-]{36}$/i.test(key);
+function cookieMarker(key:string){if(!cookieKey(key))return 0;try{return Number(document.cookie.split(';').map(x=>x.trim()).find(x=>x.startsWith(key+'='))?.slice(key.length+1)||0)||0}catch{return 0}}
+function read(key:string,kind:'session'|'local'){let value=0;try{value=Number((kind==='session'?sessionStorage:localStorage).getItem(key)||0)||0}catch{if(kind==='local')return null}return kind==='session'?Math.max(value,cookieMarker(key)):value}
+function write(key:string,kind:'session'|'local'){const now=Date.now();try{const storage=kind==='session'?sessionStorage:localStorage;storage.setItem(key,String(now));if(storage.getItem(key)===String(now))return true}catch{}if(kind==='session'&&cookieKey(key)){try{document.cookie=key+'='+now+'; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');return cookieMarker(key)===now}catch{}}return false}
 export function AnnouncementBar({locale,base,banner,legacy}:{locale:Lang;base:string;banner?:Marketing['banner'];legacy:string}){
  const t=(a:string,e:string)=>tx(locale,a,e),[dismissal,setDismissal]=useState<{key:string;hidden:boolean}|null>(null),key='te-banner-'+banner?.version;
  useEffect(()=>{setDismissal({key,hidden:!!read(key,'session')})},[key]);
@@ -19,7 +22,7 @@ export function AnnouncementBar({locale,base,banner,legacy}:{locale:Lang;base:st
 }
 export function MarketingPopup({locale,base,popup,view,blocked,brand}:{locale:Lang;base:string;popup?:Marketing['popup'];view:string;blocked:boolean;brand:string}){
  const t=(a:string,e:string)=>tx(locale,a,e),dialog=useRef<HTMLDialogElement>(null),[visible,setVisible]=useState(false),key='te-popup-'+popup?.version;
- useEffect(()=>{if(!popup||blocked||!popup.pages.some(p=>p===view)||!isScheduled(popup.schedule,Date.now()))return;const kind=popup.frequency==='session'?'session':'local',last=read(key,kind),interval=popup.frequency==='week'?604800000:86400000;if(last&&(kind==='session'||Date.now()-last<interval))return;const timer=setTimeout(()=>{if(!isScheduled(popup.schedule,Date.now())||document.querySelector('dialog[open]'))return;setVisible(true);write(key,kind)},popup.delaySeconds*1000);return()=>clearTimeout(timer)},[popup,blocked,view,key]);
+ useEffect(()=>{if(!popup||blocked||!popup.pages.some(p=>p===view)||!isScheduled(popup.schedule,Date.now()))return;const kind=popup.frequency==='session'?'session':'local',last=read(key,kind),interval=popup.frequency==='week'?604800000:86400000;if(last===null||last&&(kind==='session'||Date.now()-last<interval))return;const timer=setTimeout(()=>{if(!isScheduled(popup.schedule,Date.now())||document.querySelector('dialog[open]'))return;if(write(key,kind))setVisible(true)},popup.delaySeconds*1000);return()=>clearTimeout(timer)},[popup,blocked,view,key]);
  useEffect(()=>{if(visible&&!blocked&&!dialog.current?.open)dialog.current?.showModal();if(blocked&&visible)setVisible(false)},[visible,blocked]);
  if(!popup||!visible||blocked)return null;
  const close=()=>{dialog.current?.close();setVisible(false)};
