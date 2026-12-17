@@ -11,5 +11,5 @@ export function catalogReadiness(config){
 export function paymentReadiness(config){
  const p=config.payment,whatsapp=!!p?.whatsapp&&/^\d{8,15}$/.test(config.whatsapp),instapay=!!p?.instapay&&/^(?:[a-zA-Z0-9._-]+@instapay|01[0125]\d{8})$/i.test(p.instapayAddress),vodafoneCash=!!p?.vodafoneCash&&/^01[0125]\d{8}$/.test(p.vodafoneCashNumber??'');
  const invalid=Number(!!p?.whatsapp&&!whatsapp)+Number(!!p?.instapay&&!instapay)+Number(!!p?.vodafoneCash&&!vodafoneCash);
- return {whatsapp,instapay,vodafoneCash,invalid,proofEnabled:!!p?.proofEnabled,ready:invalid===0&&(whatsapp||instapay||vodafoneCash)};
+ return {whatsapp,instapay,vodafoneCash,invalid,proofEnabled:p?.proofEnabled!==false,ready:invalid===0&&(whatsapp||instapay||vodafoneCash)};
 }
