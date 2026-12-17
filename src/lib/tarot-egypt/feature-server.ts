@@ -7,7 +7,7 @@ export const featureFlags=()=>resolveFeatureFlags(process.env);
 const configKeys:Partial<Record<FeatureKey,readonly (keyof LiveConfig)[]>>={
  loyalty:['loyalty'],cartRecovery:['cartRecovery'],productBundles:['productSets'],campaigns:['campaigns'],promotions:['promotions'],marketingDisplay:['marketing'],
  products:['products'],categories:['categories'],services:['services'],schedule:['week','exceptions','step','bookingHorizon'],
- brand:['brand','headline','intro','announcement','announcementEnabled','logo','primary','accent','surface','sitePresentation','giftCards','servicePromises'],
+ brand:['brand','headline','intro','announcement','announcementEnabled','logo','primary','accent','surface','sitePresentation','giftCards','servicePromises','productCardImageFit'],
  slides:['slides','autoplay'],sections:['blocks'],zodiac:['zodiac'],lunarZodiac:['lunarZodiac'],articles:['articles'],faq:['faq'],
  shipping:['shipping','shippingEnabled','shippingZones'],settings:['checkoutCountries','storefrontAssistance','catalogFeed','payment','whatsapp','phone','email','address','social','orderThankYou','bookingThankYou','privacy','terms'],adPixels:['adPixels']
 };
