@@ -158,7 +158,7 @@ try{
  const fitGuest=await browser.newContext({baseURL:base,viewport:{width:390,height:900}});
  try{
   await admin.goto(a);await admin.getByRole('button',{name:'Brand & content',exact:true}).click();
-  await admin.getByTestId('product-card-image-fit').selectOption('cover');
+  await admin.setViewportSize({width:390,height:844});await admin.getByTestId('product-card-fit-contain').click();assert.equal(await admin.getByRole('button',{name:'Save changes',exact:true}).count(),0);await admin.getByTestId('product-card-fit-cover').click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor();await admin.getByTestId('product-card-fit-contain').click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});await admin.getByTestId('product-card-fit-cover').click();assert.equal(await admin.getByTestId('product-card-fit-cover').getAttribute('aria-pressed'),'true');await admin.getByTestId('product-card-fit-status').getByText('Unsaved change — press Save changes.').waitFor();
   assert.equal((await successful(operator,{action:'read'})).revision,fitBefore.revision);
   await admin.getByRole('button',{name:'Save changes',exact:true}).click();
   await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
@@ -170,9 +170,9 @@ try{
    const image=fitPage.getByTestId('store-product-card').first().locator('img').first();await image.waitFor();
    assert.deepEqual(await image.evaluate(el=>[getComputedStyle(el).objectFit,getComputedStyle(el).paddingTop]),['cover','0px']);
   }
-  await admin.goto(a);await admin.getByRole('button',{name:'Brand & content',exact:true}).click();assert.equal(await admin.getByTestId('product-card-image-fit').inputValue(),'cover');
+  await admin.setViewportSize({width:1280,height:900});await admin.goto(a);await admin.getByRole('button',{name:'Brand & content',exact:true}).click();assert.equal(await admin.getByTestId('product-card-fit-cover').getAttribute('aria-pressed'),'true');
  }finally{
-  const current=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:current.revision,config:{...current.config,productCardImageFit:fitBefore.config.productCardImageFit}});await fitGuest.close();await admin.goto(a);
+  const current=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:current.revision,config:{...current.config,productCardImageFit:fitBefore.config.productCardImageFit}});await fitGuest.close();await admin.setViewportSize({width:1280,height:900});await admin.goto(a);
  }
  pass('Owner product card image fit: draft isolation, saved cover AR/EN mobile/desktop, invalid mode rejection and restore');
  await adminInlineValidationAcceptance({admin,operator,a,successful,assert,pass});
