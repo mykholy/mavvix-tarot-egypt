@@ -63,7 +63,7 @@ export function LiveStorefront({locale,initial,path,customerSignedIn=false,aiEna
  const whatsapp=config.whatsapp?'https://wa.me/'+config.whatsapp:'';
  function card(p:LiveProduct,priority=false){
  const url=base+'/products/'+p.id,categoryName=config.categories.find(c=>c.id===p.category)?.name[locale],isFavorite=favorites.includes(p.id),inStock=p.stock>0;
- const availableText=p.requestOnly?t('متاح عند الطلب','On request'):inStock?t('متوفر','In stock'):t('غير متوفر','Out of stock');
+ const availableText=p.requestOnly?t('التوفر يؤكد عند الطلب','Availability confirmed on request'):inStock?t('متوفر','In stock'):t('غير متوفر','Out of stock');
  return <article key={p.id} data-testid="store-product-card" className="group store-product-card relative min-w-0 flex flex-col bg-white">
  <div className="relative store-product-media">
  <Link href={url} data-testid="product-image-link" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={p.name[locale]}>
@@ -76,7 +76,6 @@ export function LiveStorefront({locale,initial,path,customerSignedIn=false,aiEna
  <Link href={url} data-testid="product-name-link" className="font-serif text-sm sm:text-lg font-semibold leading-snug block break-words hover:underline underline-offset-4">{p.name[locale]}</Link>
  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><p className="text-base sm:text-xl font-semibold tabular-nums break-words text-[#241D2C]">{p.variations&&<span className="text-xs font-normal text-[#655B6B]">{t('من ','From ')}</span>}{p.price===null?t('السعر عند الطلب','Price on request'):cash(locale,p.price)}</p></div>
  <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#655B6B]"><span aria-hidden="true" className={'size-1.5 rounded-full shrink-0 '+(p.requestOnly?'bg-[#A27B36]':inStock?'bg-[#28734C]':'bg-[#9B929D]')}/><span>{availableText}</span></div>
- {p.requestOnly&&<p className="text-[11px] text-[#655B6B]">{t('التوفر يؤكد عند الطلب','Availability confirmed on request')}</p>}
  {p.illustrativeImage&&<p className="text-[11px] text-[#655B6B]">{t('تصوير توضيحي للتصميم','Illustrative design imagery')}</p>}
  <div className="mt-auto pt-2">{p.variations?<Link href={url} className="store-product-cta">{t('اختاري المواصفات','Choose options')}<ArrowUpRight size={15} className="shrink-0" aria-hidden="true"/></Link>:<button type="button" disabled={!purchaseEnabled||!p.stock&&!p.requestOnly} onClick={()=>{add(p,1);setBag(true)}} className="store-product-cta"><ShoppingBag size={15} className="shrink-0" aria-hidden="true"/>{!purchaseEnabled?t('الشراء متوقف مؤقتاً','Purchases paused'):p.requestOnly?t('اطلبي القطعة','Request item'):p.stock?t('أضيفي للسلة','Add to bag'):t('غير متوفر','Out of stock')}</button>}</div>
  </div></article>;
