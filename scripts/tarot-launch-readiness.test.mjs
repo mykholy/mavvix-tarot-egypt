@@ -14,3 +14,5 @@ test('payment readiness supports Vodafone Cash alone and never treats missing or
  assert.equal(paymentReadiness({...config,payment:undefined}).ready,false);
  assert.equal(paymentReadiness({...config,payment:{...config.payment,vodafoneCash:false,instapay:true,instapayAddress:'qa@instapay'}}).ready,true);
 });
+
+test('legacy proof setting follows admin default and explicit false remains disabled',()=>{const config={whatsapp:'',payment:{whatsapp:false,instapay:false,instapayAddress:''}};assert.equal(paymentReadiness(config).proofEnabled,true);assert.equal(paymentReadiness({...config,payment:{...config.payment,proofEnabled:false}}).proofEnabled,false);});
