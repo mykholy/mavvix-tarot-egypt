@@ -158,7 +158,7 @@ try{
  const fitGuest=await browser.newContext({baseURL:base,viewport:{width:390,height:900}});
  try{
   await admin.goto(a);await admin.getByRole('button',{name:'Brand & content',exact:true}).click();
-  await admin.setViewportSize({width:390,height:844});await admin.getByTestId('product-card-fit-cover').click();assert.equal(await admin.getByTestId('product-card-fit-cover').getAttribute('aria-pressed'),'true');await admin.getByTestId('product-card-fit-status').getByText('Unsaved change — press Save changes.').waitFor();
+  await admin.setViewportSize({width:390,height:844});await admin.getByTestId('product-card-fit-contain').click();assert.equal(await admin.getByRole('button',{name:'Save changes',exact:true}).count(),0);await admin.getByTestId('product-card-fit-cover').click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor();await admin.getByTestId('product-card-fit-contain').click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});await admin.getByTestId('product-card-fit-cover').click();assert.equal(await admin.getByTestId('product-card-fit-cover').getAttribute('aria-pressed'),'true');await admin.getByTestId('product-card-fit-status').getByText('Unsaved change — press Save changes.').waitFor();
   assert.equal((await successful(operator,{action:'read'})).revision,fitBefore.revision);
   await admin.getByRole('button',{name:'Save changes',exact:true}).click();
   await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
