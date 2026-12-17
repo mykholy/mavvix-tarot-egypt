@@ -91,3 +91,6 @@ body{background:#F7F2E9;color:#241D2C}
 .home-section-flow>section{min-width:0}
 @media(min-width:640px){.home-merchandising-products,.home-merchandising-collections{grid-auto-columns:calc((100% - 1.5rem)/3)}}
 @media(min-width:1024px){.home-merchandising-rail{gap:1.25rem}.home-merchandising-products{grid-auto-columns:calc((100% - 3.75rem)/4)}.home-merchandising-collections{grid-auto-columns:calc((100% - 5rem)/5)}}
+
+/* Owner-controlled catalog image framing; never changes original media. */
+.product-card-image.product-card-image-cover img{object-fit:cover;padding:0}

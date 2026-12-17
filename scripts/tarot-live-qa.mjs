@@ -154,6 +154,27 @@ try{
  await lunarZodiacAcceptance({admin,operator,browser,base,a,successful,assert,pass,output});
  await clientCollectionsAcceptance({admin,operator,browser,base,a,successful,assert,pass});
  await storefrontNavigationAcceptance({browser,base,assert,pass,output});
+ const fitBefore=await successful(operator,{action:'read'});
+ const fitGuest=await browser.newContext({baseURL:base,viewport:{width:390,height:900}});
+ try{
+  await admin.goto(a);await admin.getByRole('button',{name:'Brand & content',exact:true}).click();
+  await admin.getByTestId('product-card-image-fit').selectOption('cover');
+  assert.equal((await successful(operator,{action:'read'})).revision,fitBefore.revision);
+  await admin.getByRole('button',{name:'Save changes',exact:true}).click();
+  await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
+  const fitSaved=await successful(operator,{action:'read'});assert.equal(fitSaved.config.productCardImageFit,'cover');
+  assert.equal((await api(operator,{action:'save',revision:fitSaved.revision,config:{...fitSaved.config,productCardImageFit:'stretch'}})).status(),422);
+  const fitPage=await fitGuest.newPage();
+  for(const lang of ['ar','en'])for(const width of [390,1440]){
+   await fitPage.setViewportSize({width,height:900});await fitPage.goto('/'+lang+'/shop');
+   const image=fitPage.getByTestId('store-product-card').first().locator('img').first();await image.waitFor();
+   assert.deepEqual(await image.evaluate(el=>[getComputedStyle(el).objectFit,getComputedStyle(el).paddingTop]),['cover','0px']);
+  }
+  await admin.goto(a);await admin.getByRole('button',{name:'Brand & content',exact:true}).click();assert.equal(await admin.getByTestId('product-card-image-fit').inputValue(),'cover');
+ }finally{
+  const current=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:current.revision,config:{...current.config,productCardImageFit:fitBefore.config.productCardImageFit}});await fitGuest.close();await admin.goto(a);
+ }
+ pass('Owner product card image fit: draft isolation, saved cover AR/EN mobile/desktop, invalid mode rejection and restore');
  await adminInlineValidationAcceptance({admin,operator,a,successful,assert,pass});
  await checkoutCountryAcceptance({browser,base,assert,pass,output});
  await adminShippingAcceptance({admin,operator,browser,base,a,p,api,successful,assert,pass});

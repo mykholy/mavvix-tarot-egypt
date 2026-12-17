@@ -67,7 +67,7 @@ export function LiveStorefront({locale,initial,path,customerSignedIn=false,aiEna
  return <article key={p.id} data-testid="store-product-card" className="group store-product-card relative min-w-0 flex flex-col bg-white">
  <div className="relative store-product-media">
  <Link href={url} data-testid="product-image-link" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={p.name[locale]}>
- <Picture id={p.image} alt={p.name[locale]} eager={priority} sizes={view==='campaigns'?'(min-width:1280px) 288px, (min-width:1024px) 25vw, (min-width:380px) calc(50vw - 24px), calc(100vw - 40px)':'(min-width:1280px) 288px, (min-width:1024px) 25vw, calc(50vw - 24px)'} className="aspect-square product-card-image"/>
+ <Picture id={p.image} alt={p.name[locale]} eager={priority} sizes={view==='campaigns'?'(min-width:1280px) 288px, (min-width:1024px) 25vw, (min-width:380px) calc(50vw - 24px), calc(100vw - 40px)':'(min-width:1280px) 288px, (min-width:1024px) 25vw, calc(50vw - 24px)'} className={"aspect-square product-card-image"+(config.productCardImageFit==='cover'?' product-card-image-cover':'')}/>
  </Link>
  <button type="button" aria-label={t('المفضلة','Favorite')+' '+p.name[locale]} aria-pressed={isFavorite} onClick={()=>setFavorites(v=>v.includes(p.id)?v.filter(id=>id!==p.id):[...v,p.id])} className="absolute z-10 top-2 end-2 rounded-full bg-white/95 size-11 grid place-items-center text-[#53152D] shadow-sm border border-[#E9E0D1]"><Heart size={19} fill={isFavorite?'currentColor':'none'}/></button>
  </div>
