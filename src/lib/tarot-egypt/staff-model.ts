@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {bookingFilters} from './booking-filters';
 import {customRoleActions,customRoleCan,type CustomRole} from './custom-role-model';
 export const staffRoleSchema=z.enum(['orders','finance','support']);
 export type StaffRole=z.infer<typeof staffRoleSchema>;
@@ -13,7 +14,7 @@ export type StaffAccount={id:string;email:string;name:string;role:StaffRole;perm
 const name=z.string().trim().min(2).max(100),email=z.email().max(160).transform(v=>v.toLowerCase()),password=z.string().min(16).max(128);
 export const staffActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('staffRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
- z.object({action:z.literal('staffBookingRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
+ z.object({action:z.literal('staffBookingRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional(),...bookingFilters}).strict(),
  z.object({action:z.literal('staffList')}).strict(),
  z.object({action:z.literal('staffCreate'),name,email,password,role:staffRoleSchema,permissions:permissions.optional()}).strict(),
  z.object({action:z.literal('staffUpdate'),id:z.uuid(),name:name.optional(),role:staffRoleSchema.optional(),active:z.boolean().optional(),password:password.optional(),permissions:permissions.nullable().optional()}).strict(),
