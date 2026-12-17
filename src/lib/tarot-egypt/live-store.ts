@@ -166,7 +166,7 @@ export function mutatePublic(a:PublicAction,accountId?:string){
  if(a.action==='checkout'?!ordersEnabled(featureFlags()):!bookingsEnabled(featureFlags()))return {error:'featureDisabled'};
  const {revision,config:c}=read(d);const now=new Date().toISOString();const kind=a.action==='checkout'?'order':'booking';let payload:Record<string,unknown>;
  if(a.action==='checkout'){
-  const paymentMethod=a.paymentMethod??'confirm';if((paymentMethod==='whatsapp'&&!c.payment?.whatsapp)||(paymentMethod==='instapay'&&!c.payment?.instapay)||(paymentMethod==='vodafoneCash'&&!c.payment?.vodafoneCash))return {error:'paymentUnavailable'};
+  const paymentMethod=a.paymentMethod??'confirm';if((paymentMethod==='confirm'&&c.payment?.confirmEnabled===false)||(paymentMethod==='whatsapp'&&!c.payment?.whatsapp)||(paymentMethod==='instapay'&&!c.payment?.instapay)||(paymentMethod==='vodafoneCash'&&!c.payment?.vodafoneCash))return {error:'paymentUnavailable'};
   const prepared=cartLines(c,a.items);if('error'in prepared)return {error:prepared.error};const lines=prepared.lines!;
   const needsShipping=lines.some(x=>x.fulfillment==='physical');
   if(needsShipping&&(!a.address||!checkoutCountryAllowed(c,a.address.country)||c.shippingZones?.enabled&&(!['Egypt','مصر'].includes(a.address.country)||!a.expected)))return {error:'shippingUnavailable'};
