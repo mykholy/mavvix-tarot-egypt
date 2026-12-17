@@ -1,3 +1,4 @@
+import {bookingFilters} from './booking-filters';
 import {customCtaUrlSchema} from './cta-url';
 import {countryCodes} from './checkout-countries.mjs';
 import type {OrderFunnel} from './order-funnel-model';
@@ -148,7 +149,7 @@ export const adminActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('orderNote'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/),note:z.string().trim().min(1).max(2000)}).strict(),
  z.object({action:z.literal('customerTag'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/),tag:z.enum(['standard','vip','followup'])}).strict(),
  z.object({action:z.literal('analytics'),days:z.union([z.literal(7),z.literal(30),z.literal(90)])}).strict(),
- z.object({action:z.literal('read'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional(),kind:z.enum(['order','booking']).optional()}).strict()
+ z.object({action:z.literal('read'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional(),kind:z.enum(['order','booking']).optional(),...bookingFilters}).strict()
 ]);
 export type AdminAction=z.infer<typeof adminActionSchema>;
 export type OrderStatus='pending'|'confirmed'|'processing'|'shipped'|'completed'|'cancelled';

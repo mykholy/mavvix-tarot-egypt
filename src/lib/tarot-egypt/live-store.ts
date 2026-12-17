@@ -1,3 +1,4 @@
+import {bookingFilterSql,type BookingFilters} from './booking-filters';
 import {checkoutCountryAllowed} from './checkout-countries.mjs';
 import {orderFunnel} from './order-funnel-store';
 import {promotionPerformance} from './promotion-performance-store';
@@ -111,13 +112,14 @@ function write(d:DatabaseSync,revision:number,config:LiveConfig){d.prepare('UPDA
 function rowRecord(row:Record<string,unknown>):LiveRecord{return {reference:String(row.reference),kind:row.kind as LiveRecord['kind'],status:row.status as OrderStatus,createdAt:String(row.created_at),updatedAt:String(row.updated_at),payload:JSON.parse(String(row.payload))};}
 export function getPublic(){return effectivePublicConfig(read().config);}
 export function getAdLandingSettings(){const {config}=read();return {settings:featureFlags().adPixels?config.adPixels:undefined,brand:config.brand};}
-export function getAdmin(page=1,query='',kind?:'order'|'booking'){
- const flags=featureFlags();const d=db(),where="WHERE ((?=1 AND kind='order') OR (?=1 AND kind='booking')) AND "+'(? IS NULL OR kind=?) AND (? = \'\' OR instr(lower(reference),lower(?))>0 OR instr(lower(payload),lower(?))>0)';
- const args=[Number(flags.orders),Number(flags.bookings),kind??null,kind??null,query,query,query] as const;
+export function getAdmin(page=1,query='',kind?:'order'|'booking',filters:BookingFilters={}){
+ const criteria=bookingFilterSql(kind==='booking'?filters:{});
+ const flags=featureFlags();const d=db(),where="WHERE ((?=1 AND kind='order') OR (?=1 AND kind='booking')) AND "+'(? IS NULL OR kind=?) AND (? = \'\' OR instr(lower(reference),lower(?))>0 OR instr(lower(payload),lower(?))>0)'+criteria.where;
+ const args=[Number(flags.orders),Number(flags.bookings),kind??null,kind??null,query,query,query,...criteria.args] as const;
  const total=Number(d.prepare('SELECT count(*) AS n FROM tarot_requests '+where).get(...args)?.n);
  const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(kind='order'),0) AS orders,coalesce(sum(kind='booking'),0) AS bookings,coalesce(sum(status='pending'),0) AS pending FROM tarot_requests").get()!;
  const pages=Math.max(1,Math.ceil(total/50)),current=Math.min(page,pages);
- return {...read(),records:d.prepare('SELECT * FROM tarot_requests '+where+' ORDER BY created_at DESC LIMIT 50 OFFSET ?').all(...args,(current-1)*50).map(rowRecord),page:current,pages,total,stats:{orders:Number(stats.orders),bookings:Number(stats.bookings),pending:Number(stats.pending)}};
+ return {...read(),records:d.prepare('SELECT * FROM tarot_requests '+where+' ORDER BY '+criteria.order+' LIMIT 50 OFFSET ?').all(...args,(current-1)*50).map(rowRecord),page:current,pages,total,stats:{orders:Number(stats.orders),bookings:Number(stats.bookings),pending:Number(stats.pending)}};
 }
 export function adminActor(token:string|undefined):AdminActor|null{const s=secret();if(!s||!token||!/^[a-f0-9]{64}$/.test(token))return null;const d=db();if(d.prepare('SELECT 1 FROM tarot_admin_sessions WHERE token_hash=? AND credential_hash=? AND expires_at>?').get(hash(token),hash(s.email+'\0'+s.password),Date.now()))return {id:'owner',email:s.email,name:'Owner',role:'owner'};return staffActor(d,token,s.email);}
 export function adminValid(token:string|undefined){return adminActor(token)?.role==='owner';}
@@ -432,7 +434,7 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  if(a.action==='orderDetails')return orderDetails(db(),a.reference);
  if(a.action==='orderNote'||a.action==='customerTag')return transaction(d=>{const row=d.prepare("SELECT phone_hash FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference);if(!row)return {error:'notFound'};const now=new Date().toISOString();if(a.action==='orderNote'){const count=Number(d.prepare('SELECT count(*) AS n FROM tarot_order_notes WHERE reference=?').get(a.reference)?.n);if(count>=100)return {error:'noteLimit'};d.prepare('INSERT INTO tarot_order_notes(reference,note,at) VALUES(?,?,?)').run(a.reference,a.note,now);}else{d.prepare('INSERT INTO tarot_customer_tags(phone_hash,tag,updated_at) VALUES(?,?,?) ON CONFLICT(phone_hash) DO UPDATE SET tag=excluded.tag,updated_at=excluded.updated_at').run(String(row.phone_hash),a.tag,now);}recordAudit(d,actor,a.action,a.reference);return orderDetails(d,a.reference);});
  if(a.action==='analytics'){const flags=featureFlags();if(!flags.overview&&!flags.advancedAnalytics)return {error:'featureDisabled'};const data=getAnalytics(a.days);if(featureFlags().advancedAnalytics)return data;const {funnel:_,promotions:__,attribution:___,...basic}=data;return basic;}
- if(a.action==='read')return getAdmin(a.page??1,a.query??'',a.kind);
+ if(a.action==='read')return getAdmin(a.page??1,a.query??'',a.kind,a);
  const result=transaction(d=>{
  const current=read(d);
  if(a.action==='save'){
