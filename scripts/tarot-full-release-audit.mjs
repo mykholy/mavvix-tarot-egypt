@@ -34,7 +34,11 @@ async function capturePublicCandidate({browser,base,urls,output,assert,pass}){
     const locale=path.split('/')[1];
     if(facts.lang!==locale||facts.dir!==(locale==='ar'?'rtl':'ltr'))row.errors.push('Incorrect locale or direction');
     if(facts.overflow)row.errors.push('Horizontal overflow');
-    if(facts.broken)row.errors.push('Broken or unresolved visible images: '+facts.broken);
+    if(facts.broken){
+     const images=await page.evaluate(()=>[...document.images].filter(i=>i.getBoundingClientRect().width>0&&i.getBoundingClientRect().height>0&&(!i.complete||i.naturalWidth===0)).map(i=>({src:i.currentSrc||i.getAttribute('src'),complete:i.complete,loading:i.loading,naturalWidth:i.naturalWidth})));
+     row.imageFailures=images;
+     row.errors.push('Broken or unresolved visible images: '+facts.broken);
+    }
     row.fullPage=facts.height<=24000;
     const filename=path.slice(1).replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)+'-'+createHash('sha256').update(path).digest('hex').slice(0,8)+'-'+width+'.png';
     await page.screenshot({path:join(folder,filename),fullPage:row.fullPage,animations:'disabled',caret:'hide',timeout:15000});
