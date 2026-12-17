@@ -13,7 +13,7 @@ import type {DeliveryQuote} from '@/lib/tarot-egypt/shipping-model';
 import type {PromotionQuote} from '@/lib/tarot-egypt/promotion-model';
 import {asset} from '@/lib/tarot-egypt/generated-media';
 import {BrandIcon} from './BrandIcon';
-import {ProductExperience,ProductRecommendations} from './ProductExperience';
+import dynamic from 'next/dynamic';
 import {SocialIcon,SocialLinks,FAQ,ArticleGrid,ArticleDetail,GiftOccasions,ServiceStrip,ContactPanel} from './LiveEditorial';
 import {allowedCheckoutCountries} from '@/lib/tarot-egypt/checkout-countries.mjs';
 import type {FieldIssue} from '@/lib/tarot-egypt/field-validation';
@@ -21,7 +21,6 @@ import {RequestError,tx,cash,btn,field,Picture,SectionHeading,LiveSlider,Custome
 import {snap,subscribe,parse,updateCart} from './store-cart';
 const knownArt=['stones','bracelets','jewelry','incense','oils','gifts','decor'];
 import {AnnouncementBar,MarketingPopup} from './MarketingDisplay';
-import {CampaignPage} from './CampaignPage';
 import {RecoverySave} from './RecoverySave';
 import {PaymentMethodCards} from './PaymentMethodCards';
 import {CheckoutDrawer} from './CheckoutDrawer';
@@ -33,8 +32,12 @@ import {LunarZodiacPage,LunarZodiacTeaser} from './LunarZodiac';
 import {lunarSettings} from '@/lib/tarot-egypt/lunar-zodiac';
 import {StoreFooter} from './StoreFooter';
 import {SalesConcierge} from './SalesConcierge';
-import {CustomerAccount} from './CustomerAccount';
 import type {RecoveryItems} from '@/lib/tarot-egypt/recovery-model';
+// Route-specific experiences are split from the shared storefront entry; SSR remains enabled.
+const ProductExperience=dynamic(()=>import('./ProductExperience').then(m=>m.ProductExperience));
+const ProductRecommendations=dynamic(()=>import('./ProductExperience').then(m=>m.ProductRecommendations));
+const CampaignPage=dynamic(()=>import('./CampaignPage').then(m=>m.CampaignPage));
+const CustomerAccount=dynamic(()=>import('./CustomerAccount').then(m=>m.CustomerAccount));
 export function LiveStorefront({locale,initial,path,customerSignedIn=false,aiEnabled=false,campaignTracking=false,features}:{locale:Lang;initial:LiveConfig;path:string[];customerSignedIn?:boolean;aiEnabled?:boolean;campaignTracking?:boolean;features:FeatureFlags}){
  const t=(a:string,e:string)=>tx(locale,a,e),base='/'+locale,ar=locale==='ar',purchaseEnabled=ordersEnabled(features),appointmentEnabled=bookingsEnabled(features);
  const [config,setConfig]=useState(initial),[menu,setMenu]=useState(false),[bag,setBag]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[issues,setIssues]=useState<FieldIssue[]>([]),[receipt,setReceipt]=useState<Receipt|null>(null),[receiptPhone,setReceiptPhone]=useState(''),[query,setQuery]=useState(''),[category,setCategory]=useState(path[0]==='collections'?path[1]??'':'');
