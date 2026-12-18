@@ -5,7 +5,7 @@ export const servicePromisesSchema=z.array(z.object({key:z.enum(promiseKeys),tit
 export type ServicePromises=z.infer<typeof servicePromisesSchema>;
 export function defaultServicePromises():ServicePromises{return [
  {key:'track',title:{ar:'طلبات منظمة',en:'Organized orders'},description:{ar:'رقم تتبع لكل طلب',en:'A reference for every order'},visible:true},
- {key:'sessions',title:{ar:'حجز بسهولة',en:'Easy booking'},description:{ar:'اختاري الموعد المتاح',en:'Choose an available time'},visible:true},
+ {key:'sessions',title:{ar:'حجز بسهولة',en:'Easy booking'},description:{ar:'اختيار الموعد المتاح',en:'Choose an available time'},visible:true},
  {key:'gifts',title:{ar:'اختيارات تناسب ذوقك',en:'Thoughtful choices'},description:{ar:'هدايا حسب الفئة والميزانية',en:'Gifts by category and budget'},visible:true},
  {key:'privacy',title:{ar:'بياناتك بخصوصية',en:'Private by design'},description:{ar:'متابعة برقم الطلب والهاتف',en:'Track with reference and phone'},visible:true}
 ];}
