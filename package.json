@@ -11,7 +11,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "db:migrate": "node scripts/tarot-db-migrate.mjs",
     "db:seed": "node scripts/tarot-db-migrate.mjs",
-    "test:db": "node scripts/tarot-db-migrate-qa.mjs",
+    "test:db": "node --test scripts/tarot-neutral-copy.test.mjs && node scripts/tarot-db-migrate-qa.mjs",
     "test:media": "node scripts/verify-tarot-generated-media.mjs",
     "test:e2e": "node scripts/tarot-live-qa.mjs",
     "db:backup": "node scripts/tarot-db-backup.mjs backup",

@@ -617,6 +617,17 @@ pass('RBAC: isolated staff interface, order-only search, finance redaction, forb
   await page.close();
  }finally{await closedModules.close();}
  await new Promise(res=>{server.once('exit',res);server.kill()});server=start();await ready();
- const restoredModules=await browser.newContext({baseURL:base});try{await successful(restoredModules,{action:'login',email,password});const restored=await successful(restoredModules,{action:'read'});assert.deepEqual(restored.config.products,featureBefore.config.products);assert.equal(restored.config.phone,'01012345678');const page=await restoredModules.newPage();await page.setViewportSize({width:1440,height:900});await page.goto('/en/admin');const nav=page.getByRole('navigation',{name:'Admin navigation'});await nav.waitFor();assert.equal(await nav.getByRole('button').count(),29);await page.close();}finally{await restoredModules.close();}
+ const restoredModules=await browser.newContext({baseURL:base});try{await successful(restoredModules,{action:'login',email,password});const restored=await successful(restoredModules,{action:'read'});assert.deepEqual(restored.config.products,featureBefore.config.products);assert.equal(restored.config.phone,'01012345678');const page=await restoredModules.newPage();await page.setViewportSize({width:1440,height:900});await page.goto('/en/admin');const nav=page.getByRole('navigation',{name:'Admin navigation'});await nav.waitFor();assert.equal(await nav.getByRole('button').count(),29);await page.close();
+  // Real owner API contract: seed a legacy presentation string on the isolated database and use the operator CLI code.
+  const {updateSavedCopy,planSavedCopy}=await import('./tarot-neutral-copy-apply.mjs');
+  const legacy=await successful(restoredModules,{action:'save',revision:restored.revision,config:{...restored.config,announcement:{...restored.config.announcement,ar:'اكتشفي المتجر'}}});
+  const plan=planSavedCopy(base,legacy);
+  assert.ok(plan.edits.some(edit=>edit.path==='announcement.ar'));
+  await updateSavedCopy({base,email,password,expectedRevision:legacy.revision,expectedPlan:plan.plan,report:()=>{}});
+  const neutral=await successful(restoredModules,{action:'read'});
+  assert.equal(neutral.revision,legacy.revision+1);assert.equal(neutral.config.announcement.ar,'استكشاف المتجر');assert.deepEqual(neutral.config,plan.config);
+  assert.deepEqual(neutral.config.products,legacy.config.products);assert.deepEqual(neutral.config.payment,legacy.config.payment);
+  pass('Owner neutral-copy CLI: real authenticated API snapshot, revision/plan guard, save read-back and preservation');
+ }finally{await restoredModules.close();}
  pass('All 29 module flags: admin navigation empty when off, safe login, public route and new-order gates, stored data preserved, all navigation restored after restart');
 }finally{gateway.close();writeFileSync(join(output,'report.json'),JSON.stringify({checks,serverLog:log},null,2));await browser?.close();if(server&&!server.killed)await new Promise(res=>{server.once('exit',res);server.kill()});for(const suffix of ['','-wal','-shm'])rmSync(db+suffix,{force:true});}
