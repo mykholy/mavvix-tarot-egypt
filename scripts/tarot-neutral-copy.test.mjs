@@ -64,3 +64,12 @@ test('known customer-facing legacy phrases are neutralized only inside presentat
  assert.equal(result.config.sitePresentation.headings.support.ar,'الاستفسار عبر واتساب');
  assert.deepEqual(result.config.products,config.products);
 });
+
+test('banner copy changes without modifying popup, payment or customer data',()=>{
+ const input={marketing:{banner:{title:{ar:'مرحباً بكِ في Love and Karma Spell'},cta:{ar:'اكتشفي المزيد'}},popup:{title:{ar:'اكتشفي المزيد'}}},payment:{title:{ar:'اكتشفي المزيد'}}};
+ const {config,changes}=neutralizeSavedCopy(input);
+ assert.deepEqual(changes,['marketing.banner.title.ar','marketing.banner.cta.ar']);
+ assert.equal(config.marketing.banner.cta.ar,'استكشاف المزيد');
+ assert.deepEqual(config.marketing.popup,input.marketing.popup);
+ assert.deepEqual(config.payment,input.payment);
+});
