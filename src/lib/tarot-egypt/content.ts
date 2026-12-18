@@ -33,7 +33,7 @@ export const products = names.map(([category,ar,en],i)=>({id:'TE-'+String(i+1).p
 export const tarotDefaults = {
  brand:{ar:'ولاء محسن | تاروت إيجيبت',en:'Tarot Egypt | Walaa Mohsen'}, mark:'TE', accent:'#C5A36A',
  headline:{ar:'عالم من الجمال والتأمل والتفاصيل الفريدة',en:'Beauty, reflection & meaningful details'},
- intro:{ar:'اكتشفي مختارات من الأحجار والإكسسوارات، وتعرفي على تجارب تاروت إيجيبت الشخصية.',en:'Explore curated gemstones, accessories and personal reflection experiences.'},
+ intro:{ar:'مختارات من الأحجار والإكسسوارات وتجارب تاروت إيجيبت الشخصية.',en:'Explore curated gemstones, accessories and personal reflection experiences.'},
  sections:['intro','catalog'], showIntro:true, showCatalog:true, requestStatuses:['new','review','closed'],
  catalog:[
  {id:'00000000-0000-4000-8000-000000000101',title:{ar:'جلسة تاروت',en:'Tarot session'},description:{ar:'تجربة رمزية للتأمل الشخصي.',en:'A symbolic personal reflection experience.'}},
