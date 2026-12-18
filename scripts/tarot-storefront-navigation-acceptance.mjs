@@ -9,7 +9,7 @@ export async function storefrontNavigationAcceptance({browser,base,assert,pass,o
   const clickTo=async(locator,path)=>{await locator.scrollIntoViewIfNeeded();await Promise.all([page.waitForURL(u=>u.pathname===path,{timeout:15000}),locator.click()]);await page.locator('#store-main').waitFor();assert.equal(new URL(page.url()).pathname,path);};
   try{
    await page.goto(home+'/shop');await clickTo(page.getByTestId('store-home-link'),home);
-   const quick=page.getByRole('navigation',{name:lang==='ar'?'تصفحي الأقسام':'Explore the boutique'});
+   const quick=page.getByRole('navigation',{name:lang==='ar'?'تصفح الأقسام':'Explore the boutique'});
    await clickTo(quick.locator('a[href="'+home+'/shop"]'),home+'/shop');
    const card=page.getByTestId('store-product-card').first();await card.waitFor();const img=card.getByTestId('product-image-link');const target=await img.getAttribute('href');assert.ok(target?.startsWith(home+'/products/'));
    const image=img.locator('img');await image.waitFor();assert.equal(await image.evaluate(el=>getComputedStyle(el).objectFit),'contain');assert.equal(await card.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
