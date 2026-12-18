@@ -13,3 +13,45 @@ test('only exact Arabic presentation strings change; planner is idempotent',()=>
  assert.equal(source.slides[0].cta.ar,'اكتشفي المتجر');
  assert.deepEqual(neutralizeSavedCopy(config),{config,changes:[]});
 });
+
+import {createServer} from 'node:http';
+import {updateSavedCopy} from './tarot-neutral-copy-apply.mjs';
+
+test('owner API preview, revision guard, apply, preservation and logout',async()=>{
+ const token='a'.repeat(64),session='tarot_egypt_admin='+token;
+ let revision=7,config={slides:[{cta:{ar:'اكتشفي المتجر',en:'Explore'}}],products:[{price:123}],payment:{recipient:'test'}};
+ const initial=structuredClone(config),actions=[];
+ const server=createServer(async(req,res)=>{
+  try{
+   assert.equal(req.url,'/api/tarot-egypt');
+   assert.equal(req.headers.origin,base);
+   let raw='';for await(const chunk of req)raw+=chunk;
+   const action=JSON.parse(raw);actions.push(action.action);
+   res.setHeader('Content-Type','application/json');
+   if(action.action==='login'){
+    assert.equal(action.email,'qa@example.invalid');assert.equal(action.password,'fake-qa-password');
+    res.setHeader('Set-Cookie',session+'; HttpOnly; Path=/');
+    res.end(JSON.stringify({ok:true}));return;
+   }
+   assert.equal(req.headers.cookie,session);
+   if(action.action==='read'){res.end(JSON.stringify({revision,config}));return;}
+   if(action.action==='save'){assert.equal(action.revision,revision);config=action.config;revision++;res.end(JSON.stringify({ok:true}));return;}
+   assert.equal(action.action,'logout');res.end(JSON.stringify({ok:true}));
+  }catch(error){res.statusCode=500;res.end(JSON.stringify({error:String(error)}));}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+server.address().port;
+ const opts={base,email:'qa@example.invalid',password:'fake-qa-password',report:()=>{}};
+ try{
+  await updateSavedCopy(opts);
+  assert.deepEqual(actions.splice(0),['login','read','logout']);assert.deepEqual(config,initial);
+  await assert.rejects(updateSavedCopy({...opts,expectedRevision:6}),/Revision changed/);
+  assert.deepEqual(actions.splice(0),['login','read','logout']);assert.deepEqual(config,initial);
+  await updateSavedCopy({...opts,expectedRevision:7});
+  assert.deepEqual(actions.splice(0),['login','read','save','read','logout']);
+  assert.deepEqual(config,{...initial,slides:[{cta:{ar:'استكشاف المتجر',en:'Explore'}}]});
+  await updateSavedCopy({...opts,expectedRevision:8});
+  assert.deepEqual(actions.splice(0),['login','read','logout']);
+  await assert.rejects(updateSavedCopy({...opts,base:'https://example.invalid'}),/trusted origin/);
+ }finally{await new Promise(resolve=>server.close(resolve));}
+});
