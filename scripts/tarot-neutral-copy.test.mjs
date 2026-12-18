@@ -15,7 +15,7 @@ test('only exact Arabic presentation strings change; planner is idempotent',()=>
 });
 
 import {createServer} from 'node:http';
-import {updateSavedCopy} from './tarot-neutral-copy-apply.mjs';
+import {updateSavedCopy,planSavedCopy} from './tarot-neutral-copy-apply.mjs';
 
 test('owner API preview, revision guard, apply, preservation and logout',async()=>{
  const token='a'.repeat(64),session='tarot_egypt_admin='+token;
@@ -35,7 +35,7 @@ test('owner API preview, revision guard, apply, preservation and logout',async()
    }
    assert.equal(req.headers.cookie,session);
    if(action.action==='read'){res.end(JSON.stringify({revision,config}));return;}
-   if(action.action==='save'){assert.equal(action.revision,revision);config=action.config;revision++;res.end(JSON.stringify({ok:true}));return;}
+   if(action.action==='save'){assert.equal(action.revision,revision);config=action.config;revision++;res.end(JSON.stringify({revision,config,records:[]}));return;}
    assert.equal(action.action,'logout');res.end(JSON.stringify({ok:true}));
   }catch(error){res.statusCode=500;res.end(JSON.stringify({error:String(error)}));}
  });
@@ -43,14 +43,17 @@ test('owner API preview, revision guard, apply, preservation and logout',async()
  const base='http://127.0.0.1:'+server.address().port;
  const opts={base,email:'qa@example.invalid',password:'fake-qa-password',report:()=>{}};
  try{
-  await updateSavedCopy(opts);
+  const reports=[];await updateSavedCopy({...opts,report:value=>reports.push(value)});
+  const preview=JSON.parse(reports[0]);assert.equal(preview.changes[0].before,'اكتشفي المتجر');assert.equal(preview.changes[0].after,'استكشاف المتجر');assert.equal(preview.plan,planSavedCopy(base,{revision,config}).plan);
   assert.deepEqual(actions.splice(0),['login','read','logout']);assert.deepEqual(config,initial);
-  await assert.rejects(updateSavedCopy({...opts,expectedRevision:6}),/Revision changed/);
+  await assert.rejects(updateSavedCopy({...opts,expectedRevision:6,expectedPlan:preview.plan}),/Revision changed/);
   assert.deepEqual(actions.splice(0),['login','read','logout']);assert.deepEqual(config,initial);
-  await updateSavedCopy({...opts,expectedRevision:7});
+  await assert.rejects(updateSavedCopy({...opts,expectedRevision:7,expectedPlan:'0'.repeat(64)}),/Plan changed/);
+  assert.deepEqual(actions.splice(0),['login','read','logout']);assert.deepEqual(config,initial);
+  await updateSavedCopy({...opts,expectedRevision:7,expectedPlan:preview.plan});
   assert.deepEqual(actions.splice(0),['login','read','save','read','logout']);
   assert.deepEqual(config,{...initial,slides:[{cta:{ar:'استكشاف المتجر',en:'Explore'}}]});
-  await updateSavedCopy({...opts,expectedRevision:8});
+  await updateSavedCopy({...opts,expectedRevision:8,expectedPlan:planSavedCopy(base,{revision,config}).plan});
   assert.deepEqual(actions.splice(0),['login','read','logout']);
   await assert.rejects(updateSavedCopy({...opts,base:'https://example.invalid'}),/trusted origin/);
  }finally{await new Promise(resolve=>server.close(resolve));}
