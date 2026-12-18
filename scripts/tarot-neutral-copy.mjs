@@ -1,5 +1,10 @@
 // Exact legacy UI copy only; never rewrite catalog, customer or order records.
 export const replacements = new Map([
+ ["مرحباً بكِ في Love and Karma Spell","أهلاً وسهلاً في Love and Karma Spell"],
+ ["اكتشفي المزيد","استكشاف المزيد"],
+ ["أهلاً بكِ، كيف أساعدك؟","أهلاً وسهلاً! كيف يمكنني المساعدة؟"],
+ ["استخدمي رقم التتبع ورقم الهاتف المسجل. لا يلزم تسجيل الدخول.","يمكن استخدام رقم التتبع ورقم الهاتف المسجل. لا يلزم تسجيل الدخول."],
+ ["دائرة أبراج بهوية عربية مستوحاة من الشهور الهجرية والبيئة العربية وتراثها. اكتشفي اسم برجك وفق الشهر الهجري الذي ولدتِ فيه، ضمن المنهج الذي تقدمه الدكتورة ولاء محسن.","دائرة أبراج بهوية عربية مستوحاة من الشهور الهجرية والبيئة العربية وتراثها. يمكن معرفة اسم البرج وفق شهر الميلاد الهجري، ضمن المنهج الذي تقدمه الدكتورة ولاء محسن."],
  ["اختاري هدية تناسب ذوق من تحبين.","هدية تناسب ذوق الشخص المُهدى إليه."],
  ["تصفحي المجموعات، اختاري القطع، وتابعي طلبك من مكان واحد.","تصفح المجموعات واختيار القطع ومتابعة الطلب من مكان واحد."],
  ["اختاري الموعد المتاح","اختيار الموعد المتاح"],
@@ -27,7 +32,7 @@ export const replacements = new Map([
  ['تابعي عالمنا','متابعة عالمنا'],
  ['اكتشفي مختارات من الأحجار والإكسسوارات، وتعرفي على تجارب Love and Karma Spell الشخصية.','مختارات من الأحجار والإكسسوارات وتجارب Love and Karma Spell الشخصية.']
 ]);
-const roots=['headline','intro','announcement','slides','blocks','sitePresentation','giftCards','storefrontAssistance','servicePromises'];
+const roots=['headline','intro','announcement','slides','blocks','sitePresentation','giftCards','storefrontAssistance','servicePromises','faq','lunarZodiac','marketing.banner'];
 export function neutralizeSavedCopy(config){
  const result=structuredClone(config), changes=[];
  function visit(value,path){
@@ -38,6 +43,6 @@ export function neutralizeSavedCopy(config){
    }else if(child&&typeof child==='object')visit(child,path+'.'+key);
   }
  }
- for(const root of roots)visit(result[root],root);
+ for(const root of roots)visit(root.split('.').reduce((value,key)=>value?.[key],result),root);
  return {config:result,changes};
 }
