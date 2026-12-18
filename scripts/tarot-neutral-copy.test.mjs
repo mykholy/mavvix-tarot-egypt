@@ -76,3 +76,17 @@ test('banner copy changes without modifying popup, payment or customer data',()=
  assert.deepEqual(config.marketing.popup,input.marketing.popup);
  assert.deepEqual(config.payment,input.payment);
 });
+
+test('legacy editorial copy is updated without rewriting custom text or rich content',()=>{
+ const legacy='اختاري هدية تعكس ذوق الشخص والمناسبة.';
+ const input={articles:[{id:'gift-guide',excerpt:{ar:legacy,en:'Choose a gift'},title:{ar:'كيف تستعدين لجلسة تأمل رمزية؟'},body:{ar:'نص مخصص: '+legacy},richBody:{ar:legacy},wysiwygBody:{ar:legacy}},{id:'care',body:{ar:"احفظي كل قطعة على حدة داخل كيس ناعم لتجنب الخدوش. امسحيها برفق بقطعة قماش جافة. تختلف الأحجار في صلابتها وحساسيتها للماء والمنظفات؛ لا تستخدمي الماء أو الملح أو المواد الكيميائية إلا إذا كانت تعليمات الخامة تسمح بذلك. عند عدم معرفة الخامة، اسألي المتجر عن طريقة العناية الملائمة.",en:'Original English'}}],products:[{description:{ar:legacy}}],lunarZodiac:{cta:{ar:'اكتشفي جلساتنا'}}};
+ const {config,changes}=neutralizeSavedCopy(input);
+ assert.deepEqual(changes,['lunarZodiac.cta.ar','articles.0.title.ar','articles.0.excerpt.ar','articles.1.body.ar']);
+ assert.equal(config.articles[0].excerpt.ar,'هدية تعكس ذوق الشخص والمناسبة.');
+ assert.equal(config.articles[0].excerpt.en,'Choose a gift');
+ assert.equal(config.articles[1].body.ar,"يُنصح بحفظ كل قطعة على حدة داخل كيس ناعم لتجنب الخدوش، ومسحها برفق بقطعة قماش جافة. تختلف الأحجار في صلابتها وحساسيتها للماء والمنظفات؛ لا يُستخدم الماء أو الملح أو المواد الكيميائية إلا إذا كانت تعليمات الخامة تسمح بذلك. عند عدم معرفة الخامة، يمكن سؤال المتجر عن طريقة العناية الملائمة.");
+ for(const field of ['body','richBody','wysiwygBody'])assert.deepEqual(config.articles[0][field],input.articles[0][field]);
+ assert.deepEqual(config.products,input.products);
+ assert.deepEqual(neutralizeSavedCopy(config),{config,changes:[]});
+ assert.equal(input.articles[0].excerpt.ar,legacy);
+});
