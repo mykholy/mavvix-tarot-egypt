@@ -55,3 +55,12 @@ test('owner API preview, revision guard, apply, preservation and logout',async()
   await assert.rejects(updateSavedCopy({...opts,base:'https://example.invalid'}),/trusted origin/);
  }finally{await new Promise(resolve=>server.close(resolve));}
 });
+
+test('known customer-facing legacy phrases are neutralized only inside presentation settings',()=>{
+ const config={sitePresentation:{headings:{booking:{ar:'اختاري الموعد المتاح',en:'Choose a time'},support:{ar:'اسألينا على واتساب',en:'Ask us'}}},products:[{name:{ar:'اختاري الموعد المتاح'}}]};
+ const result=neutralizeSavedCopy(config);
+ assert.deepEqual(result.changes,['sitePresentation.headings.booking.ar','sitePresentation.headings.support.ar']);
+ assert.equal(result.config.sitePresentation.headings.booking.ar,'اختيار الموعد المتاح');
+ assert.equal(result.config.sitePresentation.headings.support.ar,'الاستفسار عبر واتساب');
+ assert.deepEqual(result.config.products,config.products);
+});
