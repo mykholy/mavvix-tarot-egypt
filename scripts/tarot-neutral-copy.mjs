@@ -1,5 +1,6 @@
 // Exact legacy UI copy only; never rewrite catalog, customer or order records.
 export const replacements = new Map([
+ ['اختاري القطعة التي تناسبك.','اختيار القطعة المناسبة للذوق الشخصي.'],
  ["مرحباً بكِ في Love and Karma Spell","أهلاً وسهلاً في Love and Karma Spell"],
  ["اكتشفي المزيد","استكشاف المزيد"],
  ["أهلاً بكِ، كيف أساعدك؟","أهلاً وسهلاً! كيف يمكنني المساعدة؟"],
