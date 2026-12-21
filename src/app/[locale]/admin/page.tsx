@@ -27,5 +27,5 @@ export default async function AdminPage({params,searchParams}:Props){
  const initialTab=typeof section==='string'?section:undefined;
  if(actor?.role==='owner')return <AdminToastProvider locale={locale}><LiveAdmin locale={locale} initial={getAdmin()} initialTab={initialTab} features={featureFlags()}/></AdminToastProvider>;
  const identity=getPublic();
- return !actor?<AdminLogin locale={locale} brand={identity.brand[locale]} logo={identity.logo}/>:<AdminToastProvider locale={locale}><StaffWorkspace locale={locale} actor={actor} brand={identity.brand[locale]} initialTab={initialTab} features={featureFlags()}/></AdminToastProvider>;
+ return !actor?<AdminLogin locale={locale} brand={identity.brand[locale]} logo={identity.logo}/>:<AdminToastProvider locale={locale}><StaffWorkspace locale={locale} actor={actor} printBrand={{brand:identity.brand,logo:identity.logo,phone:identity.phone,email:identity.email,whatsapp:identity.whatsapp,address:identity.address,primary:identity.primary}} brand={identity.brand[locale]} initialTab={initialTab} features={featureFlags()}/></AdminToastProvider>;
 }
