@@ -27,7 +27,7 @@ export function openRecordPrint(locale:Lang,brand:PrintBrand,record:PrintRecord)
  const header=add(sheet,'header',undefined,'header');
  const identity=add(header,'div');
  const brandName=add(identity,'div',brand.brand[locale],'brand');
- if(/^#[a-f0-9]{6}$/i.test(brand.primary))brandName.style.color=brand.primary;
+ if(/^#[a-f0-9]{6}$/i.test(brand.primary)){const rgb=[1,3,5].map(i=>parseInt(brand.primary.slice(i,i+2),16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);const luminance=0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];brandName.style.color=1.05/(luminance+0.05)>=4.5?brand.primary:'#241d2c';}
  for(const value of [brand.phone,brand.whatsapp?'WhatsApp: +'+brand.whatsapp:'',brand.email,brand.address[locale]].filter(Boolean))add(identity,'div',value,'contact').dir='auto';
  if(brand.logo&&/^[a-f0-9]{64}$/.test(brand.logo)){
   const img=d.createElement('img');img.className='logo';img.alt=brand.brand[locale];img.src=new URL('/api/tarot-egypt/media/'+brand.logo,window.location.origin).href;
