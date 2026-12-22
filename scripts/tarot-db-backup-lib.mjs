@@ -5,10 +5,11 @@ import {dirname,basename,resolve,relative,isAbsolute,join} from 'node:path';
 const {DatabaseSync}=sqlite;
 export function privateDirectory(path){
  if(!isAbsolute(path))throw Error('Use an absolute directory path.');
- const resolved=resolve(path);mkdirSync(resolved,{recursive:true,mode:0o700});
- const info=lstatSync(resolved);if(!info.isDirectory()||info.isSymbolicLink()||realpathSync(resolved)!==resolved||(info.mode&0o077)!==0)throw Error('Directory must be canonical and private (0700), not a symlink.');
- const roots=[realpathSync(process.cwd()),'/home/forge/tarot-egypt.mavvix.com','/home/forge/tarot-egypt-releases'];
+ const resolved=resolve(path);
+ const roots=[realpathSync(process.cwd()),'/home/forge/tarot-egypt.mavvix.com','/home/forge/lkspell.com','/home/forge/tarot-egypt-releases'];
  for(const root of roots){const rel=relative(root,resolved);if(rel===''||(!rel.startsWith('../')&&!isAbsolute(rel)))throw Error('Backup/restore directory must be outside application checkout and releases.')}
+ mkdirSync(resolved,{recursive:true,mode:0o700});
+ const info=lstatSync(resolved);if(!info.isDirectory()||info.isSymbolicLink()||realpathSync(resolved)!==resolved||(info.mode&0o077)!==0)throw Error('Directory must be canonical and private (0700), not a symlink.');
  return resolved;
 }
 function regular(path){if(!isAbsolute(path)||resolve(path)!==path||realpathSync(path)!==path)throw Error('Use a canonical absolute file path, not a symlink.');const s=lstatSync(path);if(!s.isFile()||s.isSymbolicLink()||s.size===0)throw Error('Expected a nonempty regular file.');return s;}
