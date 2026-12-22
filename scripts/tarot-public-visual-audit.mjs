@@ -156,19 +156,26 @@ try {
      const limit=Math.min(document.documentElement.scrollHeight,60000);
      for(let y=0;y<limit;y+=700){window.scrollTo(0,y);await new Promise(r=>setTimeout(r,65));}
      window.scrollTo(0,0);
-     await Promise.race([Promise.allSettled([...document.images].filter(i=>i.getBoundingClientRect().width>0).map(i=>i.decode())),new Promise(r=>setTimeout(r,2500))]);
+     const visibleImages=()=>[...document.images].filter(i=>i.getBoundingClientRect().width>0&&i.getBoundingClientRect().height>0&&getComputedStyle(i).visibility!=='hidden');
+     // Long catalog pages can still have in-flight lazy images following the first scroll.
+     // Revisit each pending image to trigger native lazy loading; preserve failure if it
+     // remains incomplete or has no decoded pixels after the bounded settling budget.
+     const pending=visibleImages().filter(i=>!i.complete);
+     for(const i of pending.slice(0,100)){i.scrollIntoView({block:'center',behavior:'instant'});await new Promise(r=>setTimeout(r,80));}
+     window.scrollTo(0,0);
+     await Promise.race([Promise.allSettled(visibleImages().map(i=>i.decode())),new Promise(r=>setTimeout(r,12000))]);
     });
     const facts=await page.evaluate(()=>{
      const visible=i=>i.getBoundingClientRect().width>0&&i.getBoundingClientRect().height>0&&getComputedStyle(i).visibility!=='hidden';
      const timing=performance.getEntriesByType('navigation')[0];
-     return {lang:document.documentElement.lang,dir:document.documentElement.dir,overflow:document.documentElement.scrollWidth>innerWidth+1,title:document.title,broken:[...document.images].filter(i=>visible(i)&&(!i.complete||i.naturalWidth===0)).length,domContentLoadedMs:Math.round(timing?.domContentLoadedEventEnd||0),loadMs:Math.round(timing?.loadEventEnd||0)};
+     return {lang:document.documentElement.lang,dir:document.documentElement.dir,overflow:document.documentElement.scrollWidth>innerWidth+1,title:document.title,pending:[...document.images].filter(i=>visible(i)&&!i.complete).length,failed:[...document.images].filter(i=>visible(i)&&i.complete&&i.naturalWidth===0).length,broken:[...document.images].filter(i=>visible(i)&&(!i.complete||i.naturalWidth===0)).length,domContentLoadedMs:Math.round(timing?.domContentLoadedEventEnd||0),loadMs:Math.round(timing?.loadEventEnd||0)};
     });
     const lang=path.split('/')[1];
     if(facts.lang!==lang||facts.dir!==(lang==='ar'?'rtl':'ltr'))row.errors.push('Incorrect language or direction');
     if(facts.overflow)row.errors.push('Horizontal overflow');
     if(!facts.title||/^404:/i.test(facts.title))row.errors.push('Missing or error title');
     row.brokenImages=facts.broken;
-    if(facts.broken)row.errors.push('Broken or unloaded visible images: '+facts.broken);
+    if(facts.broken)row.errors.push('Broken or unloaded visible images: '+facts.broken+' (pending '+facts.pending+', failed '+facts.failed+')');
     row.domContentLoadedMs=facts.domContentLoadedMs;
     row.loadMs=facts.loadMs;
     if(row.blockedWrites)row.errors.push('Unexpected non-GET requests blocked; inspect public behavior: '+row.blockedRequestKinds.join(', '));
