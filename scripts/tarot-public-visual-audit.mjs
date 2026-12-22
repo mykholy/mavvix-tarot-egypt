@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 
-const origin='https://tarot-egypt.mavvix.com';
+const origin='https://lkspell.com';
 const qaToken=process.env.TAROT_QA_EDGE_TOKEN||'';
 // Optional authorized Cloudflare exception: never log or persist this value.
 const edgeHeaders=qaToken?{'x-mavvix-qa-token':qaToken}:{};
