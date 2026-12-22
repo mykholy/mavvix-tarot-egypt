@@ -1,9 +1,9 @@
 # Production deployment — Forge site 3540526
-Use Forge's deployment orchestration; this repository does not create its own releases. Node 22.13+ (under 23); CI includes the production version 22.14.0, PM2, port 8007. Keep the existing database path unchanged, absolute and external to the site/release directories. Use /home/forge/tarot-egypt-storage/tarot-egypt.sqlite only if it is the actual persistent location. Configure the actual HTTPS origin and private admin credentials. Nginx proxies to 127.0.0.1:8007. One fork process, no second daemon. Never keep TAROT_ALLOW_EMPTY_DB in the recurring environment.
+Use Forge's deployment orchestration; this repository does not create its own releases. Node 22.13+ (under 23); CI includes the production version 22.14.0, PM2, port 8007. Keep the existing database path unchanged, absolute and external to the site/release directories. Use /home/forge/tarot-egypt-storage/tarot-egypt.sqlite only if it is the actual persistent location. Configure the actual HTTPS origin (https://lkspell.com for the confirmed deployment) and private admin credentials. Nginx proxies to 127.0.0.1:8007. One fork process, no second daemon. Never keep TAROT_ALLOW_EMPTY_DB in the recurring environment.
 ## Standard Forge checkout (the existing git pull template)
 ```bash
 set -Eeuo pipefail
-cd /home/forge/tarot-egypt.mavvix.com
+cd /home/forge/lkspell.com
 exec 9>/home/forge/.tarot-egypt-deploy.lock
 flock -n 9
 # Read-only checkout checks and fetch must succeed before taking the site offline.
