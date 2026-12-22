@@ -20,7 +20,7 @@ export function GovernorateSelect({locale,options,value,onChange,invalid,errorId
  const id=useId(),[menuOpen,setMenuOpen]=useState(false),ar=locale==='ar';
  const label=ar?'المحافظة':'Governorate';
  return <div data-testid="governorate-picker" className="min-w-0"><label htmlFor={id} className="block text-sm font-medium mb-1">{label}</label>
- <Select<Option,false> instanceId={id} inputId={id} name="governorate" required aria-label={label} aria-invalid={invalid} aria-errormessage={errorId} isRtl={ar} options={options} value={options.find(o=>o.value===value)??null} onChange={o=>onChange(o?.value??'')} isClearable={false} isSearchable={false} openMenuOnFocus={false}
+ <Select<Option,false> instanceId={id} inputId={id} name="governorate" required aria-label={label} aria-invalid={invalid} aria-errormessage={errorId} isRtl={ar} options={options} value={options.find(o=>o.value===value)??null} onChange={o=>onChange(o?.value??'')} isClearable={false} isSearchable openMenuOnFocus={false}
  onMenuOpen={()=>setMenuOpen(true)} onMenuClose={()=>setMenuOpen(false)}
  onKeyDown={event=>{if(event.key==='Escape'&&menuOpen){event.stopPropagation();}}}
  menuPlacement="auto" maxMenuHeight={220} menuShouldScrollIntoView={false} blurInputOnSelect styles={styles}
