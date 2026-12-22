@@ -15,7 +15,7 @@ const database=process.env.MAVVIX_TAROT_DB_PATH;
 const fail=message=>{throw Error(message)};
 if(!database||!isAbsolute(database))fail('Set MAVVIX_TAROT_DB_PATH to an absolute persistent SQLite path.');
 const file=resolve(database);
-const forbidden=[process.cwd(),'/home/forge/tarot-egypt.mavvix.com','/home/forge/tarot-egypt-releases'];
+const forbidden=[process.cwd(),'/home/forge/tarot-egypt.mavvix.com','/home/forge/lkspell.com','/home/forge/tarot-egypt-releases'];
 function outside(path){for(const root of forbidden){const rel=relative(root,path);if(rel===''||!rel.startsWith('../')&&!isAbsolute(rel))fail('Database must be outside the application checkout and releases.');}}
 outside(file);
 if(process.env.MAVVIX_TAROT_LIVE==='disabled')fail('The application must be enabled for migration.');
