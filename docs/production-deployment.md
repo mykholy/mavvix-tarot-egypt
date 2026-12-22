@@ -1,9 +1,9 @@
 # Production deployment — Forge site 3540526
-Use Forge's deployment orchestration; this repository does not create its own releases. Node 22.13+ (under 23); CI includes the production version 22.14.0, PM2, port 8007. Keep the existing database path unchanged, absolute and external to the site/release directories. Use /home/forge/tarot-egypt-storage/tarot-egypt.sqlite only if it is the actual persistent location. Configure the actual HTTPS origin and private admin credentials. Nginx proxies to 127.0.0.1:8007. One fork process, no second daemon. Never keep TAROT_ALLOW_EMPTY_DB in the recurring environment.
+Use Forge's deployment orchestration; this repository does not create its own releases. Node 22.13+ (under 23); CI includes the production version 22.14.0, PM2, port 8007. Keep the existing database path unchanged, absolute and external to the site/release directories. Use /home/forge/tarot-egypt-storage/tarot-egypt.sqlite only if it is the actual persistent location. Configure the actual HTTPS origin (https://lkspell.com for the confirmed deployment) and private admin credentials. Nginx proxies to 127.0.0.1:8007. One fork process, no second daemon. Never keep TAROT_ALLOW_EMPTY_DB in the recurring environment.
 ## Standard Forge checkout (the existing git pull template)
 ```bash
 set -Eeuo pipefail
-cd /home/forge/tarot-egypt.mavvix.com
+cd /home/forge/lkspell.com
 exec 9>/home/forge/.tarot-egypt-deploy.lock
 flock -n 9
 # Read-only checkout checks and fetch must succeed before taking the site offline.
@@ -13,6 +13,13 @@ test "$(git branch --show-current)" = "$BRANCH"
 git fetch origin "$BRANCH"
 TARGET="$(git rev-parse FETCH_HEAD)"
 git merge-base --is-ancestor HEAD "$TARGET"
+# Check the physical checkout and target deploy helper before stopping anything.
+APP="$(pwd -P)"
+[[ "$APP" == /home/forge/lkspell.com || "$APP" == /home/forge/tarot-egypt.mavvix.com ]] || { echo 'STOP: unexpected standard checkout'; exit 1; }
+test -f "$APP/.env" || { echo 'STOP: missing shared environment'; exit 1; }
+node -e 'const [a,b]=process.versions.node.split(".").map(Number);if(a!==22||b<13)process.exit(1)'
+command -v pm2 >/dev/null
+git show "$TARGET:scripts/forge-deploy.sh" | bash -n
 # Stop before modifying the live checkout or .next directory.
 if pm2 describe site-3540526 >/dev/null 2>&1; then pm2 stop site-3540526; fi
 git merge --ff-only "$TARGET"

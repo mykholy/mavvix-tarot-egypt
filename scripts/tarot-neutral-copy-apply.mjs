@@ -15,7 +15,7 @@ export function planSavedCopy(base,before){
 export async function updateSavedCopy({base,email,password,expectedRevision,expectedPlan,report=console.log}){
  const url=new URL(base);
  const loopback=url.protocol==='http:'&&url.hostname==='127.0.0.1'&&!!url.port;
- if(url.origin!==base||!(base==='https://tarot-egypt.mavvix.com'||loopback)||!email||!password)throw Error('Set trusted origin and owner credentials.');
+ if(url.origin!==base||!(base==='https://tarot-egypt.mavvix.com'||base==='https://lkspell.com'||loopback)||!email||!password)throw Error('Set trusted origin and owner credentials.');
  if((expectedRevision===undefined)!==(expectedPlan===undefined)||expectedRevision!==undefined&&(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||!(/^[a-f0-9]{64}$/).test(expectedPlan)))throw Error('Invalid preview revision or plan.');
  let cookie='';
  async function api(data){

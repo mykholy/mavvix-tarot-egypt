@@ -3,12 +3,13 @@ set -Eeuo pipefail
 umask 077
 
 SITE=/home/forge/tarot-egypt.mavvix.com
+ALT_SITE=/home/forge/lkspell.com
 PM2_NAME=site-3540526
 PORT=8007
 CONF=/home/forge/.pm2-conf/site-3540526.json
 MODE="${1:-}"
 APP="$(pwd -P)"
-[[ "$APP" == "$SITE" || "$APP" == "$SITE"/releases/* ]] || { echo 'Run from the Forge checkout or its native release directory'; exit 1; }
+[[ "$APP" == "$SITE" || "$APP" == "$SITE"/releases/* || "$APP" == "$ALT_SITE" || "$APP" == "$ALT_SITE"/releases/* ]] || { echo 'Run from the Forge checkout or its native release directory'; exit 1; }
 [[ -f "$APP/.env" ]] || { echo 'Missing .env; configure Forge shared environment first'; exit 1; }
 node -e 'const [a,b]=process.versions.node.split(".").map(Number);if(a!==22||b<13)process.exit(1)'
 command -v pm2 >/dev/null
