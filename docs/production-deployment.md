@@ -13,6 +13,13 @@ test "$(git branch --show-current)" = "$BRANCH"
 git fetch origin "$BRANCH"
 TARGET="$(git rev-parse FETCH_HEAD)"
 git merge-base --is-ancestor HEAD "$TARGET"
+# Check the physical checkout and target deploy helper before stopping anything.
+APP="$(pwd -P)"
+[[ "$APP" == /home/forge/lkspell.com || "$APP" == /home/forge/tarot-egypt.mavvix.com ]] || { echo 'STOP: unexpected standard checkout'; exit 1; }
+test -f "$APP/.env" || { echo 'STOP: missing shared environment'; exit 1; }
+node -e 'const [a,b]=process.versions.node.split(".").map(Number);if(a!==22||b<13)process.exit(1)'
+command -v pm2 >/dev/null
+git show "$TARGET:scripts/forge-deploy.sh" | bash -n
 # Stop before modifying the live checkout or .next directory.
 if pm2 describe site-3540526 >/dev/null 2>&1; then pm2 stop site-3540526; fi
 git merge --ff-only "$TARGET"
