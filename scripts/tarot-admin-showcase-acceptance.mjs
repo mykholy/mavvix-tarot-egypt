@@ -10,5 +10,23 @@ export async function adminShowcaseAcceptance({admin,operator,browser,base,a,suc
  pass('Discovery: empty visible categories hidden from home and shop, automatically restored after publishing products; category records preserved.');
  pass('Admin catalog showcase: custom section, category, product limit and bilingual collection link');
  }finally{const current=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:current.revision,config:{...current.config,blocks:before.config.blocks}});await guest.close();await admin.goto(a);}
+
+ // Exercise a legacy destination plus hidden and empty categories in the isolated QA database.
+ const giftBefore=await successful(operator,{action:'read'});
+ const giftContext=await browser.newContext({baseURL:base,reducedMotion:'reduce'}),giftPage=await giftContext.newPage();
+ const missing='qa-missing-gift-target',hidden='qa-hidden-gift-target',empty='qa-empty-gift-target';
+ const fixtureCard={id:'occasion',title:{ar:'هدية اختبار',en:'QA gift'},cta:{ar:'المتجر',en:'Shop'},image:null,category:missing,visible:true};
+ try{
+   await successful(operator,{action:'save',revision:giftBefore.revision,config:{...giftBefore.config,giftCards:[fixtureCard],categories:[...giftBefore.config.categories,{id:hidden,name:{ar:'مخفي',en:'QA hidden'},image:null,visible:false},{id:empty,name:{ar:'فارغ',en:'QA empty'},image:null,visible:true}]}});
+   await admin.goto(a);await admin.getByRole('button',{name:'Brand & content',exact:true}).click();await admin.getByText('Gift showcase cards',{exact:true}).click();
+   const editor=admin.getByTestId('gift-editor-occasion'),select=editor.getByLabel('Target category');
+   assert.equal(await select.inputValue(),'');assert.equal(await select.locator('option[value="'+missing+'"]').count(),0);assert.equal(await select.locator('option[value="'+hidden+'"]').count(),0);assert.equal(await select.locator('option[value="'+empty+'"]').count(),0);assert.equal(await select.locator('option[value="'+category.id+'"]').count(),1);
+   for(const lang of ['ar','en']){await giftPage.goto('/'+lang+'/gifts');assert.equal(await giftPage.getByTestId('gift-card-occasion').getAttribute('href'),'/'+lang+'/shop');}
+   await editor.getByRole('button',{name:'Use shop permanently'}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
+   assert.equal((await successful(operator,{action:'read'})).config.giftCards[0].category,null);
+   await select.selectOption(category.id);await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
+   for(const lang of ['ar','en']){await giftPage.goto('/'+lang+'/gifts');assert.equal(await giftPage.getByTestId('gift-card-occasion').getAttribute('href'),'/'+lang+'/collections/'+category.id);}
+   pass('Gift destinations: missing, hidden and empty categories excluded; shop fallback, explicit clear and valid destination save verified in both languages.');
+ }finally{const current=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:current.revision,config:{...current.config,categories:giftBefore.config.categories,giftCards:giftBefore.config.giftCards}});await giftContext.close();await admin.goto(a);}
  await adminFooterAcceptance({admin,operator,browser,base,a,successful,assert,pass});
 }
