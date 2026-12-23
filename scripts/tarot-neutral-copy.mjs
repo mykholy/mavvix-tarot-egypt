@@ -1,5 +1,7 @@
 // Exact legacy UI copy only; never rewrite catalog, customer or order records.
 export const replacements = new Map([
+ ["شكراً لطلبك. استلمنا طلبك وسيقوم فريق Love and Karma Spell بمراجعته والتواصل معك على رقم الهاتف لتأكيد الطلب والتوصيل. احتفظي برقم التتبع.","شكرًا لطلبك. تم استلام الطلب وسيقوم فريق Love and Karma Spell بمراجعته والتواصل معك على رقم الهاتف لتأكيد الطلب والتوصيل. يُرجى الاحتفاظ برقم التتبع."],
+ ["شكراً لحجزك. استلمنا طلب الموعد وسيقوم الفريق بمراجعته والتواصل معك لتأكيد الجلسة. احتفظي برقم التتبع.","شكرًا لحجزك. تم استلام طلب الموعد وسيقوم الفريق بمراجعته والتواصل معك لتأكيد الجلسة. يُرجى الاحتفاظ برقم التتبع."],
  ['اختاري القطعة التي تناسبك.','اختيار القطعة المناسبة للذوق الشخصي.'],
  ["مرحباً بكِ في Love and Karma Spell","أهلاً وسهلاً في Love and Karma Spell"],
  ["اكتشفي المزيد","استكشاف المزيد"],
@@ -51,7 +53,7 @@ export const replacements = new Map([
  ["اختاري الجلسة واليوم والوقت المتاح، ثم أرسلي بياناتك. يستلم الفريق الطلب ويؤكد الموعد بعد المراجعة.","يمكن اختيار الجلسة واليوم والوقت المتاح، ثم إرسال البيانات. يستلم الفريق الطلب ويؤكد الموعد بعد المراجعة."],
  ["تواصلي مع الفريق برقم الحجز لطلب تعديل الموعد حسب الأوقات المتاحة.","يمكن التواصل مع الفريق برقم الحجز لطلب تعديل الموعد حسب الأوقات المتاحة."]
 ]);
-const roots=['headline','intro','announcement','slides','blocks','sitePresentation','giftCards','storefrontAssistance','servicePromises','faq','lunarZodiac','marketing.banner'];
+const roots=['headline','intro','announcement','slides','blocks','sitePresentation','giftCards','storefrontAssistance','servicePromises','faq','lunarZodiac','marketing.banner','orderThankYou','bookingThankYou'];
 export function neutralizeSavedCopy(config){
  const result=structuredClone(config), changes=[];
  function visit(value,path){
