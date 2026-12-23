@@ -90,3 +90,24 @@ test('legacy editorial copy is updated without rewriting custom text or rich con
  assert.deepEqual(neutralizeSavedCopy(config),{config,changes:[]});
  assert.equal(input.articles[0].excerpt.ar,legacy);
 });
+
+
+test('legacy confirmation messages change without touching custom translations or records',()=>{
+ const pairs=[["شكراً لطلبك. استلمنا طلبك وسيقوم فريق Love and Karma Spell بمراجعته والتواصل معك على رقم الهاتف لتأكيد الطلب والتوصيل. احتفظي برقم التتبع.","شكرًا لطلبك. تم استلام الطلب وسيقوم فريق Love and Karma Spell بمراجعته والتواصل معك على رقم الهاتف لتأكيد الطلب والتوصيل. يُرجى الاحتفاظ برقم التتبع."],["شكراً لحجزك. استلمنا طلب الموعد وسيقوم الفريق بمراجعته والتواصل معك لتأكيد الجلسة. احتفظي برقم التتبع.","شكرًا لحجزك. تم استلام طلب الموعد وسيقوم الفريق بمراجعته والتواصل معك لتأكيد الجلسة. يُرجى الاحتفاظ برقم التتبع."]];
+ const input={orderThankYou:{ar:pairs[0][0],en:'Original order'},bookingThankYou:{ar:pairs[1][0],en:'Original booking'},privacy:{ar:pairs[0][0]},orders:[{message:{ar:pairs[0][0]}}],payment:{title:{ar:pairs[1][0]}}};
+ const {config,changes}=neutralizeSavedCopy(input);
+ assert.deepEqual(changes,['orderThankYou.ar','bookingThankYou.ar']);
+ assert.deepEqual(config,{...input,orderThankYou:{ar:pairs[0][1],en:'Original order'},bookingThankYou:{ar:pairs[1][1],en:'Original booking'}});
+ assert.deepEqual(neutralizeSavedCopy(config),{config,changes:[]});
+ const custom={orderThankYou:{ar:'Custom '+pairs[0][0]}};
+ assert.deepEqual(neutralizeSavedCopy(custom),{config:custom,changes:[]});
+});
+
+ test('confirmation replacements cannot leak into other fields or vice versa',()=>{
+ const order="شكراً لطلبك. استلمنا طلبك وسيقوم فريق Love and Karma Spell بمراجعته والتواصل معك على رقم الهاتف لتأكيد الطلب والتوصيل. احتفظي برقم التتبع.";
+ const booking="شكراً لحجزك. استلمنا طلب الموعد وسيقوم الفريق بمراجعته والتواصل معك لتأكيد الجلسة. احتفظي برقم التتبع.";
+ const input={orderThankYou:{ar:booking},bookingThankYou:{ar:'اكتشفي المتجر'},slides:[{cta:{ar:order}}],articles:[{title:{ar:booking}}]};
+ assert.deepEqual(neutralizeSavedCopy(input),{config:input,changes:[]});
+ const swapped={orderThankYou:{ar:booking},bookingThankYou:{ar:order}};
+ assert.deepEqual(neutralizeSavedCopy(swapped),{config:swapped,changes:[]});
+ });

@@ -52,6 +52,10 @@ export const replacements = new Map([
  ["تواصلي مع الفريق برقم الحجز لطلب تعديل الموعد حسب الأوقات المتاحة.","يمكن التواصل مع الفريق برقم الحجز لطلب تعديل الموعد حسب الأوقات المتاحة."]
 ]);
 const roots=['headline','intro','announcement','slides','blocks','sitePresentation','giftCards','storefrontAssistance','servicePromises','faq','lunarZodiac','marketing.banner'];
+const confirmationReplacements = {
+ orderThankYou: ["شكراً لطلبك. استلمنا طلبك وسيقوم فريق Love and Karma Spell بمراجعته والتواصل معك على رقم الهاتف لتأكيد الطلب والتوصيل. احتفظي برقم التتبع.","شكرًا لطلبك. تم استلام الطلب وسيقوم فريق Love and Karma Spell بمراجعته والتواصل معك على رقم الهاتف لتأكيد الطلب والتوصيل. يُرجى الاحتفاظ برقم التتبع."],
+ bookingThankYou: ["شكراً لحجزك. استلمنا طلب الموعد وسيقوم الفريق بمراجعته والتواصل معك لتأكيد الجلسة. احتفظي برقم التتبع.","شكرًا لحجزك. تم استلام طلب الموعد وسيقوم الفريق بمراجعته والتواصل معك لتأكيد الجلسة. يُرجى الاحتفاظ برقم التتبع."]
+};
 export function neutralizeSavedCopy(config){
  const result=structuredClone(config), changes=[];
  function visit(value,path){
@@ -63,6 +67,9 @@ export function neutralizeSavedCopy(config){
   }
  }
  for(const root of roots)visit(root.split('.').reduce((value,key)=>value?.[key],result),root);
+ for(const [field,[before,after]] of Object.entries(confirmationReplacements)){
+  if(result[field]?.ar===before){result[field].ar=after;changes.push(field+'.ar');}
+ }
  // Only plain translated article fields, not rich/WYSIWYG payloads or metadata.
  if(Array.isArray(result.articles))for(const [index,article] of result.articles.entries()){
   for(const field of ['title','excerpt','body'])visit(article?.[field],'articles.'+index+'.'+field);
