@@ -9,6 +9,15 @@ export async function adminShowcaseAcceptance({admin,operator,browser,base,a,suc
  for(const lang of ['ar','en']){await page.goto('/'+lang);await page.getByTestId('home-collection-gallery').locator('a[href="/'+lang+'/collections/'+category.id+'"]').waitFor();await page.getByTestId('catalog-showcase-'+id).waitFor();}
  pass('Discovery: empty visible categories hidden from home and shop, automatically restored after publishing products; category records preserved.');
  pass('Admin catalog showcase: custom section, category, product limit and bilingual collection link');
+ const stale=await successful(operator,{action:'read'}),missingShowcase='qa-missing-showcase';
+ await successful(operator,{action:'save',revision:stale.revision,config:{...stale.config,blocks:stale.config.blocks.map(b=>b.id===id?{...b,catalog:{category:missingShowcase,limit:2}}:b)}});
+ await admin.goto(a);await admin.getByRole('button',{name:'Sections',exact:true}).click();await admin.getByRole('button',{name:'Edit '+id,exact:true}).click();
+ const staleRow=admin.getByTestId('home-section-'+id),staleSelect=staleRow.getByLabel('Showcase category',{exact:true});
+ assert.equal(await staleSelect.inputValue(),'');assert.equal(await staleSelect.locator('option[value="'+missingShowcase+'"]').count(),0);
+ await staleRow.getByRole('button',{name:'Clear showcase link',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
+ assert.equal((await successful(operator,{action:'read'})).config.blocks.find(b=>b.id===id).catalog,undefined);
+ pass('Homepage showcase: deleted category excluded from selection and stale link can be cleared.');
+
  }finally{const current=await successful(operator,{action:'read'});await successful(operator,{action:'save',revision:current.revision,config:{...current.config,blocks:before.config.blocks}});await guest.close();await admin.goto(a);}
 
  // Exercise a legacy destination plus hidden and empty categories in the isolated QA database.
