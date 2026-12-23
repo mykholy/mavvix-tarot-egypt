@@ -18,7 +18,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
  if(!publicPathEnabled(featureFlags(),path.join('/')))return {robots:{index:false,follow:false}};
  const c=getPublic();
  if(path[0]==='track'||path[0]==='account')return {title:c.brand[locale],robots:{index:false,follow:false}};
- const version=c.logo??'default';return {...pageSEO(c,locale,path),manifest:'/'+locale+'/tarot-egypt-manifest',icons:{icon:[{url:'/brand-icon/48?v='+version,type:'image/png',sizes:'48x48'}],apple:[{url:'/brand-icon/180?v='+version,type:'image/png',sizes:'180x180'}]},appleWebApp:{capable:true,title:c.brand[locale],statusBarStyle:'default'}};
+ return pageSEO(c,locale,path);
 }
 export default async function Page({params}:Props){
  const {locale,path=[]}=await params;if(!liveEnabled()||(locale!=='ar'&&locale!=='en'))notFound();

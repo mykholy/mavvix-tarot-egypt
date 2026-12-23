@@ -479,9 +479,35 @@ pass('RBAC: isolated staff interface, order-only search, finance redaction, forb
  for(const lang of ['ar','en']){await page.setViewportSize({width:390,height:900});await page.goto('/'+lang+'/track#reference='+ref);await page.waitForFunction(v=>document.querySelector('input[name=reference]')?.value===v,ref);assert.equal(await page.locator('input[name=phone]').inputValue(),'');await page.locator('input[name=phone]').fill(person.phone);await page.getByRole('button',{name:lang==='ar'?'متابعة':'Track',exact:true}).click();await page.getByRole('heading',{name:lang==='ar'?'ملغي':'Cancelled',exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.screenshot({path:join(output,'tracking-timeline-'+lang+'-390.png'),fullPage:true});await page.getByRole('button',{name:lang==='ar'?'بحث جديد':'New search'}).click();assert.equal(await page.locator('input[name=phone]').inputValue(),'');}
  pass('Guest tracking: verified reference and phone, actual status events, private data excluded, reference-only prefill, reset and bilingual mobile result');
 
- const manifestResponse=await visitor.request.get('/ar/tarot-egypt-manifest');assert.equal(manifestResponse.status(),200);assert.match(manifestResponse.headers()['content-type'],/application\/manifest\+json/);const manifest=await manifestResponse.json();assert.equal(manifest.lang,'ar');assert.equal(manifest.dir,'rtl');assert.equal(manifest.start_url,'/ar');assert.equal(manifest.scope,'/ar');assert.equal(manifest.display,'standalone');assert.equal(manifest.icons.length,2);assert.equal((await visitor.request.get('/brand-icon/1024')).status(),404);
- for(const size of [48,180,192,512]){const icon=await visitor.request.get('/brand-icon/'+size);assert.equal(icon.status(),200);assert.equal(icon.headers()['content-type'],'image/png');const png=await icon.body();assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);}
+ const manifestResponse=await visitor.request.get('/ar/tarot-egypt-manifest');assert.equal(manifestResponse.status(),200);assert.match(manifestResponse.headers()['content-type'],/application\/manifest\+json/);const manifest=await manifestResponse.json();assert.equal(manifest.lang,'ar');assert.equal(manifest.dir,'rtl');assert.equal(manifest.start_url,'/ar');assert.equal(manifest.scope,'/ar');assert.equal(manifest.display,'standalone');assert.equal(manifest.icons.length,2);assert.deepEqual(manifest.categories,['shopping','lifestyle']);assert.equal((await visitor.request.get('/brand-icon/1024')).status(),404);
+ for(const size of [48,96,180,192,512]){const icon=await visitor.request.get('/brand-icon/'+size);assert.equal(icon.status(),200);assert.equal(icon.headers()['content-type'],'image/png');const png=await icon.body();assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);}
  const brandState=await successful(restart,{action:'read'});brandState.config.logo=image;brandState.config.primary='#302044';await successful(restart,{action:'save',revision:brandState.revision,config:brandState.config});const enManifest=await (await visitor.request.get('/en/tarot-egypt-manifest')).json();assert.equal(enManifest.theme_color,'#302044');assert.ok(enManifest.icons.every(i=>i.src.includes(image)));await page.goto(p);assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'/en/tarot-egypt-manifest');assert.ok(await page.locator('link[rel=apple-touch-icon]').count());assert.equal((await visitor.request.get('/fr/tarot-egypt-manifest')).status(),404);pass('Branded web manifest and icon: localized metadata, valid PNG sizes, updated logo and theme, no offline cache');
+ // The standard ICO URL must contain a real, bounded multi-image ICO, not a renamed PNG.
+ const icoResponse=await visitor.request.get('/favicon.ico');
+ assert.equal(icoResponse.status(),200);assert.equal(icoResponse.headers()['content-type'],'image/x-icon');
+ assert.equal(icoResponse.headers()['cache-control'],'no-store');
+ const ico=await icoResponse.body(),png48=await (await visitor.request.get('/brand-icon/48')).body();
+ assert.equal(ico.readUInt16LE(0),0);assert.equal(ico.readUInt16LE(2),1);assert.equal(ico.readUInt16LE(4),3);
+ let nextOffset=54;
+ for(const [index,size] of [16,32,48].entries()){
+  const entry=6+index*16,length=ico.readUInt32LE(entry+8),offset=ico.readUInt32LE(entry+12);
+  assert.equal(ico[entry],size);assert.equal(ico[entry+1],size);assert.equal(offset,nextOffset);assert.ok(length>24&&offset+length<=ico.length);
+  const png=ico.subarray(offset,offset+length);
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
+  if(size===48)assert.deepEqual(png,png48);
+  nextOffset+=length;
+ }
+ assert.equal(nextOffset,ico.length);
+ for(const lng of ['ar','en'])for(const suffix of ['','/shop','/account','/track','/admin']){
+  await page.goto('/'+lng+suffix);await page.locator('link[rel=icon][href="/favicon.ico"]').waitFor({state:'attached'});
+  assert.equal(await page.locator('link[rel=icon][href="/brand-icon/96"]').count(),1);
+  assert.equal(await page.locator('link[rel=apple-touch-icon]').getAttribute('href'),'/brand-icon/180?v='+image);
+  assert.equal(await page.locator('link[rel=manifest]').getAttribute('href'),'/'+lng+'/tarot-egypt-manifest');
+  if(['/account','/track','/admin'].includes(suffix))assert.match(await page.locator('meta[name=robots]').getAttribute('content'),/noindex/);
+ }
+ await page.goto(p);
+ pass('Standard dynamic ICO and 96px PNG: valid image directory, current brand, bilingual storefront/account/tracking/admin metadata and preserved noindex');
+
 
  // A saved brand setting must affect an independent visitor, not only the owner draft.
  const themeBefore=await successful(restart,{action:'read'}),themeLoginViewport=login.viewportSize();
