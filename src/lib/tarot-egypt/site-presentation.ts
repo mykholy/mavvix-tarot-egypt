@@ -28,3 +28,6 @@ export function defaultGiftCards():GiftCard[]{return [
  {id:'soft',title:copy('ألوان ناعمة وتفاصيل شخصية','Soft colors & personal details'),cta:copy('استكشاف المجموعة','Explore collection'),image:null,category:'bracelets',visible:true},
  {id:'heritage',title:copy('لمسة من التراث المصري','Egyptian-inspired details'),cta:copy('استكشاف المجموعة','Explore collection'),image:null,category:'jewelry',visible:true}
 ];}
+
+// Only published categories containing at least one published product are customer-facing destinations.
+export function availableGiftCategories<T extends {id:string;visible:boolean}>(config:{categories:T[];products:{category:string;visible:boolean}[]}):T[]{const populated=new Set(config.products.filter(p=>p.visible).map(p=>p.category));return config.categories.filter(c=>c.visible&&populated.has(c.id));}
