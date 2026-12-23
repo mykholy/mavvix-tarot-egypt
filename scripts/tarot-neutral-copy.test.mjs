@@ -102,3 +102,12 @@ test('legacy confirmation messages change without touching custom translations o
  const custom={orderThankYou:{ar:'Custom '+pairs[0][0]}};
  assert.deepEqual(neutralizeSavedCopy(custom),{config:custom,changes:[]});
 });
+
+ test('confirmation replacements cannot leak into other fields or vice versa',()=>{
+ const order="شكراً لطلبك. استلمنا طلبك وسيقوم فريق Love and Karma Spell بمراجعته والتواصل معك على رقم الهاتف لتأكيد الطلب والتوصيل. احتفظي برقم التتبع.";
+ const booking="شكراً لحجزك. استلمنا طلب الموعد وسيقوم الفريق بمراجعته والتواصل معك لتأكيد الجلسة. احتفظي برقم التتبع.";
+ const input={orderThankYou:{ar:booking},bookingThankYou:{ar:'اكتشفي المتجر'},slides:[{cta:{ar:order}}],articles:[{title:{ar:booking}}]};
+ assert.deepEqual(neutralizeSavedCopy(input),{config:input,changes:[]});
+ const swapped={orderThankYou:{ar:booking},bookingThankYou:{ar:order}};
+ assert.deepEqual(neutralizeSavedCopy(swapped),{config:swapped,changes:[]});
+ });
