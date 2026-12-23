@@ -11,7 +11,7 @@ export async function adminShowcaseAcceptance({admin,operator,browser,base,a,suc
  pass('Admin catalog showcase: custom section, category, product limit and bilingual collection link');
  const stale=await successful(operator,{action:'read'}),missingShowcase='qa-missing-showcase';
  await successful(operator,{action:'save',revision:stale.revision,config:{...stale.config,blocks:stale.config.blocks.map(b=>b.id===id?{...b,catalog:{category:missingShowcase,limit:2}}:b)}});
- await admin.goto(a);await admin.getByRole('button',{name:'Sections',exact:true}).click();await admin.getByRole('button',{name:'Edit '+id,exact:true}).click();
+ await admin.goto(a);await admin.getByRole('button',{name:'Sections',exact:true}).click();await admin.getByRole('textbox',{name:'Search records',exact:true}).fill(id);await admin.getByRole('button',{name:'Edit '+id,exact:true}).click();
  const staleRow=admin.getByTestId('home-section-'+id),staleSelect=staleRow.getByLabel('Showcase category',{exact:true});
  assert.equal(await staleSelect.inputValue(),'');assert.equal(await staleSelect.locator('option[value="'+missingShowcase+'"]').count(),0);
  await staleRow.getByRole('button',{name:'Clear showcase link',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).click();await admin.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'hidden'});
