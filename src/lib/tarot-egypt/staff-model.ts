@@ -16,7 +16,7 @@ export const staffActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('staffRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
  z.object({action:z.literal('staffBookingRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional(),...bookingFilters}).strict(),
  z.object({action:z.literal('staffList')}).strict(),
- z.object({action:z.literal('staffCreate'),name,email,password,role:staffRoleSchema,permissions:permissions.optional()}).strict(),
+ z.object({action:z.literal('staffCreate'),name,email,password,role:staffRoleSchema,permissions:permissions.optional(),customRoleId:z.uuid().optional()}).strict(),
  z.object({action:z.literal('staffUpdate'),id:z.uuid(),name:name.optional(),role:staffRoleSchema.optional(),active:z.boolean().optional(),password:password.optional(),permissions:permissions.nullable().optional()}).strict(),
  z.object({action:z.literal('staffAudit')}).strict(),
  ...customRoleActions
