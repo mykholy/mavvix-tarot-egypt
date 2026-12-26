@@ -397,6 +397,12 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
   switch(a.action){
    case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};{const created={id:a.id,...a.copy,image:null,price:null,stock:0,visible:false,featured:false,requestOnly:false};const withSku=fillMissingProductSkus([...config.products,created]).at(-1)!;config.products.push(withSku);}break;
    case 'catalogProductEdit':if(!p)return {error:'notFound'};Object.assign(p,a.copy);break;
+   case 'catalogProductMediaEdit':case 'catalogCategoryMediaEdit':{
+    if(!featureFlags().media)return {error:'featureDisabled'};
+    const target=a.action==='catalogProductMediaEdit'?p:c;if(!target)return {error:'notFound'};
+    if(a.image&&a.image!==target.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(a.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(a.image)))return {error:'invalid'};
+    if(target.image!==a.image){target.image=a.image;if(a.action==='catalogProductMediaEdit'&&p)p.illustrativeImage=false;}break;
+   }
    case 'catalogProductPrice':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.price=a.price;break;
    case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
    case 'catalogProductVariantPrice':case 'catalogProductVariantStock':case 'catalogProductVariantPublish':{
