@@ -11,6 +11,7 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogCategoryRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
  z.object({action:z.literal('catalogProductCreate'),revision,id,copy:productCopy}).strict(),
  z.object({action:z.literal('catalogProductEdit'),revision,id,copy:productCopy}).strict(),
+ z.object({action:z.literal('catalogProductMediaEdit'),revision,id,image:productSchema.shape.image}).strict(),
  z.object({action:z.literal('catalogProductPrice'),revision,id,price:productSchema.shape.price}).strict(),
  z.object({action:z.literal('catalogProductStock'),revision,id,stock:productSchema.shape.stock}).strict(),
  z.object({action:z.literal('catalogProductVariantPrice'),revision,id,variantId:variantSchema.shape.id,price:variantSchema.shape.price}).strict(),
@@ -20,6 +21,7 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogProductDelete'),revision,id}).strict(),
  z.object({action:z.literal('catalogCategoryCreate'),revision,id,copy:categoryCopy}).strict(),
  z.object({action:z.literal('catalogCategoryEdit'),revision,id,copy:categoryCopy}).strict(),
+ z.object({action:z.literal('catalogCategoryMediaEdit'),revision,id,image:categorySchema.shape.image}).strict(),
  z.object({action:z.literal('catalogCategoryPublish'),revision,id,visible:z.boolean()}).strict(),
  z.object({action:z.literal('catalogCategoryDelete'),revision,id}).strict()
 ]);
