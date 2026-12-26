@@ -46,9 +46,12 @@ export function staffAdmin(d:DatabaseSync,a:StaffAction,actor:AdminActor,ownerEm
  const now=new Date().toISOString();
  if(a.action==='staffCreate'){
   if(a.permissions!==undefined&&!validPermissions(a.role,a.permissions))return {error:'invalidPermissions'};
+  // Validate the selected role before inserting an account. manageStaff wraps both inserts in one transaction.
+  if(a.customRoleId&&(a.role!=='support'||a.permissions!==undefined))return {error:'invalidPermissions'};
+  if(a.customRoleId&&!d.prepare('SELECT 1 FROM tarot_staff_custom_roles WHERE id=?').get(a.customRoleId))return {error:'notFound'};
   if(a.email===ownerEmail||d.prepare('SELECT 1 FROM tarot_staff WHERE email=?').get(a.email))return {error:'duplicateAccount'};
   if(Number(d.prepare('SELECT count(*) AS n FROM tarot_staff').get()?.n)>=100)return {error:'staffLimit'};
-  const id=randomUUID(),salt=randomBytes(16).toString('hex');d.prepare('INSERT INTO tarot_staff VALUES(?,?,?,?,?,?,?,?,?)').run(id,a.email,a.name,a.role,1,salt,passwordHash(a.password,salt),now,now);if(a.permissions!==undefined)d.prepare('INSERT INTO tarot_staff_permissions VALUES(?,?)').run(id,JSON.stringify(a.permissions));recordAudit(d,actor,'staffCreate',id);return {ok:true,id};
+  const id=randomUUID(),salt=randomBytes(16).toString('hex');d.prepare('INSERT INTO tarot_staff VALUES(?,?,?,?,?,?,?,?,?)').run(id,a.email,a.name,a.role,1,salt,passwordHash(a.password,salt),now,now);if(a.permissions!==undefined)d.prepare('INSERT INTO tarot_staff_permissions VALUES(?,?)').run(id,JSON.stringify(a.permissions));recordAudit(d,actor,'staffCreate',id);if(a.customRoleId){d.prepare('INSERT INTO tarot_staff_custom_assignments VALUES(?,?)').run(id,a.customRoleId);recordAudit(d,actor,'staffRoleAssign',id);}return {ok:true,id};
  }
  const row=d.prepare('SELECT * FROM tarot_staff WHERE id=?').get(a.id);if(!row)return {error:'notFound'};
  if(a.name===undefined&&a.role===undefined&&a.active===undefined&&a.password===undefined&&a.permissions===undefined)return {error:'invalid'};
