@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {categorySchema,productSchema,variantSchema} from './live-model';
+import {categorySchema,productSchema,variantSchema,productDetailsSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=productSchema.shape.id;
 const productCopy=productSchema.pick({name:true,description:true,category:true}).strict();
 const categoryCopy=categorySchema.pick({name:true,description:true}).strict();
@@ -12,6 +12,10 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogProductCreate'),revision,id,copy:productCopy}).strict(),
  z.object({action:z.literal('catalogProductEdit'),revision,id,copy:productCopy}).strict(),
  z.object({action:z.literal('catalogProductMediaEdit'),revision,id,image:productSchema.shape.image}).strict(),
+ z.object({action:z.literal('catalogProductRichEdit'),revision,id,content:productSchema.shape.wysiwygDescription.unwrap()}).strict(),
+ z.object({action:z.literal('catalogProductDetailsEdit'),revision,id,copy:productDetailsSchema.pick({video:true,highlights:true,specifications:true,care:true,faq:true}).strict()}).strict(),
+ z.object({action:z.literal('catalogProductGalleryEdit'),revision,id,gallery:productDetailsSchema.shape.gallery}).strict(),
+ z.object({action:z.literal('catalogProductRecommendationsEdit'),revision,id,copy:productDetailsSchema.pick({related:true,crossSell:true}).strict()}).strict(),
  z.object({action:z.literal('catalogProductPrice'),revision,id,price:productSchema.shape.price}).strict(),
  z.object({action:z.literal('catalogProductStock'),revision,id,stock:productSchema.shape.stock}).strict(),
  z.object({action:z.literal('catalogProductVariantPrice'),revision,id,variantId:variantSchema.shape.id,price:variantSchema.shape.price}).strict(),
@@ -22,6 +26,7 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogCategoryCreate'),revision,id,copy:categoryCopy}).strict(),
  z.object({action:z.literal('catalogCategoryEdit'),revision,id,copy:categoryCopy}).strict(),
  z.object({action:z.literal('catalogCategoryMediaEdit'),revision,id,image:categorySchema.shape.image}).strict(),
+ z.object({action:z.literal('catalogCategoryReorder'),revision,id,direction:z.enum(['up','down'])}).strict(),
  z.object({action:z.literal('catalogCategoryPublish'),revision,id,visible:z.boolean()}).strict(),
  z.object({action:z.literal('catalogCategoryDelete'),revision,id}).strict()
 ]);
