@@ -1,7 +1,7 @@
 import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
-import {customCapabilitySchema,validCustomCapabilities,type CustomRole,type CustomRoleAction} from './custom-role-model';
+import {customCapabilitySchema,validCustomCapabilities,customRoleSnapshot,type CustomRole,type CustomRoleAction} from './custom-role-model';
 import type {AdminActor} from './staff-model';
 
 export function ensureCustomRoleTables(d:DatabaseSync){
@@ -16,6 +16,12 @@ function role(row:Record<string,unknown>):CustomRole{
  try{const parsed=customCapabilitySchema.array().safeParse(JSON.parse(String(row.permissions)));if(parsed.success&&validCustomCapabilities(parsed.data))permissions=parsed.data}catch{}
  return {id:String(row.id),name:String(row.name),permissions};
 }
+export function validateSelectedRole(d:DatabaseSync,id:string,expectedRole?:string){
+ const row=d.prepare('SELECT id,name,permissions FROM tarot_staff_custom_roles WHERE id=?').get(id);
+ if(!row)return 'customRoleMissing' as const;
+ if(expectedRole!==undefined&&customRoleSnapshot(role(row))!==expectedRole)return 'customRoleChanged' as const;
+ return null;
+}
 export function readAssignedRole(d:DatabaseSync,staffId:string):CustomRole|null{
  const row=d.prepare('SELECT a.role_id AS id,r.name,r.permissions FROM tarot_staff_custom_assignments a LEFT JOIN tarot_staff_custom_roles r ON r.id=a.role_id WHERE a.staff_id=?').get(staffId);
  return row?role(row):null;
@@ -26,7 +32,7 @@ export function manageCustomRoles(d:DatabaseSync,a:CustomRoleAction,actor:AdminA
  if(a.action==='staffRoleAssign'){
   if(!d.prepare('SELECT 1 FROM tarot_staff WHERE id=?').get(a.staffId))return {error:'notFound'};
   if(a.roleId){
-   if(!d.prepare('SELECT 1 FROM tarot_staff_custom_roles WHERE id=?').get(a.roleId))return {error:'notFound'};
+   const error=validateSelectedRole(d,a.roleId,a.expectedRole);if(error)return {error};
    d.prepare('INSERT INTO tarot_staff_custom_assignments VALUES(?,?) ON CONFLICT(staff_id) DO UPDATE SET role_id=excluded.role_id').run(a.staffId,a.roleId);
   }else d.prepare('DELETE FROM tarot_staff_custom_assignments WHERE staff_id=?').run(a.staffId);
   d.prepare('DELETE FROM tarot_staff_sessions WHERE staff_id=?').run(a.staffId);audit(a.action,a.staffId);return {ok:true};
