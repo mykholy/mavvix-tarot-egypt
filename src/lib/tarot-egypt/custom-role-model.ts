@@ -16,10 +16,12 @@ export const customRoleActions=[
  z.object({action:z.literal('staffRoleCreate'),name,permissions}).strict(),
  z.object({action:z.literal('staffRoleUpdate'),id:z.uuid(),name,permissions}).strict(),
  z.object({action:z.literal('staffRoleDelete'),id:z.uuid()}).strict(),
- z.object({action:z.literal('staffRoleAssign'),staffId:z.uuid(),roleId:z.uuid().nullable()}).strict()
+ z.object({action:z.literal('staffRoleAssign'),staffId:z.uuid(),roleId:z.uuid().nullable(),expectedRole:z.string().max(8192).optional()}).strict()
 ] as const;
 export type CustomRoleAction=z.infer<(typeof customRoleActions)[number]>;
 export type CustomRole={id:string;name:string;permissions:CustomCapability[]};
+// Canonical snapshot of the definition shown to the owner. Order is not a permission change.
+export function customRoleSnapshot(role:CustomRole){return JSON.stringify([role.id,role.name,[...role.permissions].sort()]);}
 export function customRoleCan(role:CustomRole,capability:string){
  return validCustomCapabilities(role.permissions)&&role.permissions.some(p=>p===capability);
 }
