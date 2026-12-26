@@ -31,6 +31,7 @@ export function actorCanReadCustomer(actor:AdminActor){return actor.role==='owne
 export function actorCanReadFinance(actor:AdminActor){return !actor.customRole||customRoleCan(actor.customRole,'financeRead');}
 export function actorCanAction(actor:AdminActor,action:string,reference?:string,status?:string){
  if(actor.role==='owner')return true;
+ if(action==='analytics')return actorCanCapability(actor,'analyticsOverviewRead');
  if(reference?.startsWith('TE-B-')&&action==='status')return actorCanCapability(actor,bookingStatusCapability(status));
  if(reference?.startsWith('TE-O-')&&['shipmentRead','refundRead','refundRecord'].includes(action))return actorCanCapability(actor,action);
  if(reference?.startsWith('TE-O-')&&action==='shipmentRecord')return actorCanCapability(actor,shipmentStatusCapability(status));
