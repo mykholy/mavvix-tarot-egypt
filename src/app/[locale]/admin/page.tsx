@@ -1,4 +1,5 @@
 import {notFound} from 'next/navigation';
+import {staffSectionAccess,resolveStaffSection} from '@/lib/tarot-egypt/admin-section-policy';
 import {featureFlags} from '@/lib/tarot-egypt/feature-server';
 import {cookies} from 'next/headers';
 import {liveEnabled,getPublic,getAdmin,adminActor,ADMIN_COOKIE} from '@/lib/tarot-egypt/live-store';
@@ -25,7 +26,8 @@ export default async function AdminPage({params,searchParams}:Props){
  const actor=adminActor(token);
  const {section}=await searchParams;
  const initialTab=typeof section==='string'?section:undefined;
- if(actor?.role==='owner')return <AdminToastProvider locale={locale}><LiveAdmin locale={locale} initial={getAdmin()} initialTab={initialTab} features={featureFlags()}/></AdminToastProvider>;
+ const features=featureFlags();
+ if(actor?.role==='owner')return <AdminToastProvider locale={locale}><LiveAdmin locale={locale} initial={getAdmin()} initialTab={initialTab} features={features}/></AdminToastProvider>;
  const identity=getPublic();
- return !actor?<AdminLogin locale={locale} brand={identity.brand[locale]} logo={identity.logo}/>:<AdminToastProvider locale={locale}><StaffWorkspace locale={locale} actor={actor} printBrand={{brand:identity.brand,logo:identity.logo,phone:identity.phone,email:identity.email,whatsapp:identity.whatsapp,address:identity.address,primary:identity.primary}} brand={identity.brand[locale]} initialTab={initialTab} features={featureFlags()}/></AdminToastProvider>;
+ return !actor?<AdminLogin locale={locale} brand={identity.brand[locale]} logo={identity.logo}/>:<AdminToastProvider locale={locale}><StaffWorkspace locale={locale} actor={actor} printBrand={{brand:identity.brand,logo:identity.logo,phone:identity.phone,email:identity.email,whatsapp:identity.whatsapp,address:identity.address,primary:identity.primary}} brand={identity.brand[locale]} initialTab={resolveStaffSection(initialTab,staffSectionAccess(actor,features))} features={features}/></AdminToastProvider>;
 }
