@@ -29,7 +29,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,chmodSync,readFileSync} from 'node:fs';
 import {dirname,resolve,isAbsolute} from 'node:path';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
-import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cairoNow,variantLabel,productStock,normalizePhone,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
+import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cairoNow,variantLabel,productStock,normalizePhone,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type LiveProduct,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
@@ -357,6 +357,69 @@ function restrictedCsvAllowed(before:LiveConfig['products'],after:LiveConfig['pr
  return isDeepStrictEqual(allowed,after);
 }
 const csvPreviewToken=(revision:number,csv:string,mode:string)=>hash(JSON.stringify([revision,mode,csv]));
+function scopedVariationError(d:DatabaseSync,actor:AdminActor,p:LiveProduct,after:LiveProduct['variations'],newPrice=p.price,newVisible=p.visible):{error:string}|undefined{
+    const before=p.variations;
+    const can=(suffix:string)=>actorCanCapability(actor,'catalogProductVariant'+suffix);
+    const structure=(v:typeof before)=>v?{attributes:v.attributes,items:v.items.map(({id,options})=>({id,options}))}:null;
+    if(!can('Structure')&&!isDeepStrictEqual(structure(before),structure(after)))return {error:'forbidden'};
+    if(!!before!==!!after&&(p.visible||newVisible)&&!actorCanCapability(actor,'catalogProductPublish'))return {error:'forbidden'};
+    const old=before?.items??[],next=after?.items??[];
+    for(const item of old){
+     if(next.some(n=>n.id===item.id))continue;
+     if((item.stock!==0&&!can('Stock'))||(item.visible&&!can('Publish'))||(item.image&&(!can('MediaEdit')||!featureFlags().media)))return {error:'forbidden'};
+    }
+    for(const item of next){
+     const previous=old.find(x=>x.id===item.id);
+     const defaults={sku:p.id.slice(0,20)+'-'+item.id.slice(0,8),price:newPrice??0,stock:0,image:null,visible:false};
+     const base=previous??defaults;
+     if((item.sku!==base.sku&&!can('Sku'))||(item.price!==base.price&&!can('Price'))||(item.stock!==base.stock&&!can('Stock'))||(item.visible!==base.visible&&!can('Publish')))return {error:'forbidden'};
+     if(item.image!==base.image){
+      if(!can('MediaEdit')||!featureFlags().media)return {error:'forbidden'};
+      if(item.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(item.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(item.image)))return {error:'invalid'};
+     }
+    }
+
+}
+function scopedProductEditorError(d:DatabaseSync,actor:AdminActor,previous:LiveProduct,next:LiveProduct,config:LiveConfig,creating:boolean):{error:string}|undefined{
+ const can=(suffix:string)=>actorCanCapability(actor,'catalogProduct'+suffix);
+ const same=isDeepStrictEqual,validMedia=(id:string)=>!!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)&&!d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(id);
+ if(previous.id!==next.id||!same(previous.richDescription,next.richDescription))return {error:'forbidden'};
+ if(!creating&&!can('Edit')&&(!same(previous.name,next.name)||!same(previous.description,next.description)||previous.category!==next.category))return {error:'forbidden'};
+ for(const [field,cap] of [['sku','SkuEdit'],['price','Price'],['stock','Stock'],['visible','Publish'],['featured','FeaturedEdit']] as const)if(!same(previous[field],next[field])&&!can(cap))return {error:'forbidden'};
+ if((previous.fulfillment??'physical')!==(next.fulfillment??'physical')&&!can('FulfillmentEdit'))return {error:'forbidden'};
+ if(!!previous.requestOnly!==!!next.requestOnly&&!can('RequestOnlyEdit'))return {error:'forbidden'};
+ if(previous.image!==next.image){
+  if(!can('MediaEdit')||!featureFlags().media)return {error:'forbidden'};
+  if(next.image&&!validMedia(next.image))return {error:'invalid'};
+ }
+ if(!!previous.illustrativeImage!==!!next.illustrativeImage&&!can('IllustrativeEdit')&&!(previous.image!==next.image&&!next.illustrativeImage))return {error:'forbidden'};
+ if(!same(previous.wysiwygDescription,next.wysiwygDescription)){
+  if(!can('RichEdit'))return {error:'forbidden'};
+  for(const lang of ['ar','en'] as const){
+   const before=previous.wysiwygDescription?.[lang]?.length?previous.wysiwygDescription[lang]:legacyToEditor(previous.richDescription?.[lang],previous.description[lang]);
+   const after=next.wysiwygDescription?.[lang]?.length?next.wysiwygDescription[lang]:legacyToEditor(next.richDescription?.[lang],next.description[lang]);
+   const images=(ops:typeof before)=>ops.filter(op=>typeof op.insert==='object');
+   if(!same(images(before),images(after))){
+    if(!can('InlineMediaEdit')||!featureFlags().media)return {error:'forbidden'};
+    const existing=new Set(before.flatMap(op=>typeof op.insert==='object'?[op.insert.image]:[]));
+    if(after.some(op=>typeof op.insert==='object'&&!existing.has(op.insert.image)&&!validMedia(op.insert.image)))return {error:'invalid'};
+   }
+  }
+ }
+ const prev=previous.details??emptyProductDetails(),details=next.details??emptyProductDetails();
+ const copy=(d:typeof prev)=>({video:d.video,highlights:d.highlights,specifications:d.specifications,care:d.care,faq:d.faq});
+ if(!same(copy(prev),copy(details))&&!can('DetailsEdit'))return {error:'forbidden'};
+ if(!same(prev.gallery,details.gallery)){
+  if(!can('GalleryEdit')||!featureFlags().media)return {error:'forbidden'};
+  if(details.gallery.some(id=>!prev.gallery.includes(id)&&(id===next.image||!validMedia(id))))return {error:'invalid'};
+ }
+ if(!same(prev.related,details.related)||!same(prev.crossSell,details.crossSell)){
+  if(!can('RecommendationsEdit'))return {error:'forbidden'};
+  if([...details.related,...details.crossSell].some(id=>id===next.id||!config.products.some(item=>item.id===id)))return {error:'invalid'};
+ }
+ if(!same(previous.variations,next.variations))return scopedVariationError(d,actor,previous,next.variations,next.price,next.visible);
+}
+
 export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
  if(!actorCanCatalogAction(actor,a.action))return {error:'forbidden'};
  if(a.action==='catalogProductCsvExport')return transaction(d=>{
@@ -430,27 +493,18 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
    case 'catalogProductVariationsSave':{
     if(!p)return {error:'notFound'};
-    const before=p.variations,after=a.variations??undefined;
-    const can=(suffix:string)=>actorCanCapability(actor,'catalogProductVariant'+suffix);
-    const structure=(v:typeof before)=>v?{attributes:v.attributes,items:v.items.map(({id,options})=>({id,options}))}:null;
-    if(!can('Structure')&&!isDeepStrictEqual(structure(before),structure(after)))return {error:'forbidden'};
-    if(!!before!==!!after&&p.visible&&!actorCanCapability(actor,'catalogProductPublish'))return {error:'forbidden'};
-    const old=before?.items??[],next=after?.items??[];
-    for(const item of old){
-     if(next.some(n=>n.id===item.id))continue;
-     if((item.stock!==0&&!can('Stock'))||(item.visible&&!can('Publish'))||(item.image&&(!can('MediaEdit')||!featureFlags().media)))return {error:'forbidden'};
-    }
-    for(const item of next){
-     const previous=old.find(x=>x.id===item.id);
-     const defaults={sku:p.id.slice(0,20)+'-'+item.id.slice(0,8),price:p.price??0,stock:0,image:null,visible:false};
-     const base=previous??defaults;
-     if((item.sku!==base.sku&&!can('Sku'))||(item.price!==base.price&&!can('Price'))||(item.stock!==base.stock&&!can('Stock'))||(item.visible!==base.visible&&!can('Publish')))return {error:'forbidden'};
-     if(item.image!==base.image){
-      if(!can('MediaEdit')||!featureFlags().media)return {error:'forbidden'};
-      if(item.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(item.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(item.image)))return {error:'invalid'};
-     }
-    }
-    p.variations=after;break;
+    const denied=scopedVariationError(d,actor,p,a.variations??undefined);if(denied)return denied;
+    p.variations=a.variations??undefined;break;
+   }
+   case 'catalogProductEditorCreate':case 'catalogProductEditorSave':{
+    const creating=a.action==='catalogProductEditorCreate';
+    if(creating&&p)return {error:'duplicateProduct'};
+    if(!creating&&!p)return {error:'notFound'};
+    if(a.product.id!==a.id)return {error:'forbidden'};
+    const baseline:LiveProduct=p??{id:a.id,sku:'P-'+a.id,category:a.product.category,name:a.product.name,description:a.product.description,price:null,stock:0,image:null,visible:false,featured:false};
+    const denied=scopedProductEditorError(d,actor,baseline,a.product,config,creating);if(denied)return denied;
+    if(creating)config.products.unshift(a.product);else config.products[config.products.findIndex(x=>x.id===a.id)]=a.product;
+    break;
    }
    case 'catalogProductVariantPrice':case 'catalogProductVariantStock':case 'catalogProductVariantPublish':{
     const variant=p?.variations?.items.find(v=>v.id===a.variantId);if(!variant)return {error:'notFound'};
