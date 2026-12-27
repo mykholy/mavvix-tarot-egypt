@@ -7,7 +7,7 @@ export const orderListSchema=z.object({action:z.literal('ownerOrderList'),...ord
 export const orderExportSchema=z.object({action:z.literal('ownerOrderExport'),...orderFilters}).strict();
 export const staffOrderListSchema=orderListSchema.extend({action:z.literal('staffOrderList')}).strict();
 export const staffOrderExportSchema=orderExportSchema.extend({action:z.literal('staffOrderExport')}).strict();
-export const ownerOrderActions=[orderListSchema,orderExportSchema,staffOrderListSchema,staffOrderExportSchema,z.object({action:z.literal('ownerOrderRead'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/)}).strict()] as const;
+export const ownerOrderActions=[orderListSchema,orderExportSchema,staffOrderListSchema,staffOrderExportSchema,z.object({action:z.literal('staffOrderRead'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/)}).strict(),z.object({action:z.literal('ownerOrderRead'),reference:z.string().regex(/^TE-O-[A-F0-9]{16}$/)}).strict()] as const;
 export type OrderListInput=z.infer<typeof orderListSchema>;
 export type OrderExportInput=z.infer<typeof orderExportSchema>;
 export type DeliveryState='unrecorded'|'dispatched'|'delivered'|'returned'|'notRequired';
@@ -18,3 +18,5 @@ export type OwnerOrderList={rows:OrderRow[];page:number;pages:number;total:numbe
 export type OwnerOrderDetail={record:LiveRecord;delivery:DeliveryState;customer:{total:number;completed:number;cancelled:number;delivered:number;returned:number;dispatched:number;unrecorded:number;notRequired:number;verifiedValue:number;history:OrderRow[]};campaign:{source:string;medium:string|null;campaign:string|null}|null};
 
 export type OwnerOrderExport={rows:Pick<OrderRow,'reference'|'createdAt'|'status'|'payment'|'delivery'|'items'|'total'>[];total:number;limit:number};
+
+export type SharedOrderDetail={record:LiveRecord;delivery?:DeliveryState;customer?:Pick<OwnerOrderDetail['customer'],'total'|'completed'|'cancelled'>&Partial<Omit<OwnerOrderDetail['customer'],'total'|'completed'|'cancelled'|'history'>>&{history:(Pick<OrderRow,'reference'|'createdAt'|'status'>&Partial<Pick<OrderRow,'delivery'|'total'>>)[]};campaign?:OwnerOrderDetail['campaign']};
