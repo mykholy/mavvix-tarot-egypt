@@ -1,0 +1,26 @@
+'use client';
+import {ChevronDown,ChevronUp,Eye,EyeOff,Trash2} from 'lucide-react';
+import type {ReactNode} from 'react';
+import type {Lang} from '@/lib/tarot-egypt/content';
+import type {CatalogCategoryRow} from '@/lib/tarot-egypt/scoped-catalog-model';
+import {AdminRecordRegister} from './AdminRecordRegister';
+import {CategoryEditorFields} from './CategoryEditorFields';
+import {tx} from './LiveShared';
+
+export type CategoryProductMetrics={published:number;counts:Record<string,number>};
+type CategoryRegisterProps={locale:Lang;rows:CatalogCategoryRow[];productMetrics?:CategoryProductMetrics;disabled?:boolean;readOnly?:boolean;onAdd?:()=>void;onEdit:(id:string)=>void;onMove?:(id:string,direction:'up'|'down')=>void;onPublish?:(id:string,visible:boolean)=>void;onDelete?:(id:string)=>void};
+export function CategoryRegister({locale,rows,productMetrics,disabled,readOnly,onAdd,onEdit,onMove,onPublish,onDelete}:CategoryRegisterProps){
+ const t=(a:string,e:string)=>tx(locale,a,e);
+ const metrics:[string,number][]=[[t('إجمالي التصنيفات','Total categories'),rows.length],[t('تصنيفات ظاهرة','Visible categories'),rows.filter(c=>c.visible).length],[t('تصنيفات مخفية','Hidden categories'),rows.filter(c=>!c.visible).length]];
+ if(productMetrics)metrics.push([t('منتجات منشورة','Published products'),productMetrics.published]);
+ return <section className="space-y-4" data-testid="shared-category-register">
+  <header data-testid="category-overview" className="rounded-2xl border bg-white p-4 sm:p-6 space-y-4"><div><p className="text-xs font-medium text-[#806335]">{t('إدارة الكتالوج','Catalog management')}</p><h2 className="font-serif text-2xl mt-1">{t('مجموعات المتجر','Store collections')}</h2><p className="text-sm text-[#655B6B] mt-1">{t('إدارة التصنيفات الفعلية وترتيبها وظهورها في المتجر.','Manage actual store categories, their order and visibility.')}</p></div><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{metrics.map(([label,value],i)=><div key={label} className="rounded-xl border border-[#DAD3E2] bg-[#FAF8FC] p-3 min-w-0"><p className="text-xs text-[#655B6B] break-words">{label}</p><p data-testid={'category-metric-'+i} className="font-serif text-2xl mt-1 tabular-nums">{value}</p></div>)}</div></header>
+  <AdminRecordRegister locale={locale} title={t('التصنيفات','Categories')} disabled={disabled} readOnly={readOnly} records={rows.map(c=>({id:c.id,title:c.name[locale]||t('تصنيف جديد','New category'),subtitle:productMetrics?(productMetrics.counts[c.id]??0)+' '+t('منتج','products'):undefined,searchText:c.name.ar+' '+c.name.en,status:c.visible?t('ظاهر','Visible'):t('مخفي','Hidden')}))} onAdd={onAdd} onEdit={onEdit} renderActions={id=>{const i=rows.findIndex(c=>c.id===id),row=rows[i];return <>{onMove&&<><button type="button" className="admin-icon-action" data-admin-action="reorder" aria-label={t('رفع التصنيف','Move category up')+' '+(i+1)} disabled={disabled||i===0} onClick={()=>onMove(id,'up')}><ChevronUp size={17}/></button><button type="button" className="admin-icon-action" data-admin-action="reorder" aria-label={t('خفض التصنيف','Move category down')+' '+(i+1)} disabled={disabled||i===rows.length-1} onClick={()=>onMove(id,'down')}><ChevronDown size={17}/></button></>}{onPublish&&<button type="button" className="admin-icon-action" aria-label={row.visible?t('إخفاء التصنيف','Hide category'):t('نشر التصنيف','Publish category')} disabled={disabled} onClick={()=>onPublish(id,!row.visible)}>{row.visible?<EyeOff size={17}/>:<Eye size={17}/>}</button>}{onDelete&&!row.visible&&<button type="button" aria-label={t('حذف','Delete')} data-admin-action="delete" className="admin-icon-action text-red-800" disabled={disabled} onClick={()=>onDelete(id)}><Trash2 size={18}/></button>}</>}}/>
+ </section>;
+}
+
+type CategoryFormProps={locale:Lang;category:CatalogCategoryRow;can?:(suffix:string)=>boolean;busy?:boolean;validationIndex?:number;onClose:()=>void;onChange:(part:Partial<CatalogCategoryRow>)=>void;renderImage:(value:string|null,onChange:(v:string|null)=>void)=>ReactNode;onDelete?:()=>void;footer?:ReactNode};
+export function CategoryForm({locale,category,can=()=>true,busy,validationIndex,onClose,onChange,renderImage,onDelete,footer}:CategoryFormProps){
+ const t=(a:string,e:string)=>tx(locale,a,e);
+ return <section className="space-y-4" data-testid="shared-category-form"><button type="button" className="border bg-white rounded-xl min-h-11 px-4" disabled={busy} onClick={onClose}>{t('العودة إلى التصنيفات','Back to categories')}</button><article className="admin-panel rounded-2xl border border-[#D8CCB9] bg-white p-4 sm:p-6 space-y-4"><header className="flex flex-wrap justify-between items-center gap-2"><h2 className="font-serif text-xl">{category.name[locale]||t('تصنيف جديد','New category')}</h2>{onDelete&&!category.visible&&<button aria-label={t('حذف','Delete')} type="button" data-admin-action="delete" className="admin-icon-action text-red-800" disabled={busy} onClick={onDelete}><Trash2 size={18}/></button>}</header>{!can('Edit')&&<p className="whitespace-pre-wrap break-words">{category.description?.[locale]}</p>}<CategoryEditorFields locale={locale} category={category} can={can} validationIndex={validationIndex} onChange={onChange} renderImage={renderImage}/>{footer}</article></section>;
+}
