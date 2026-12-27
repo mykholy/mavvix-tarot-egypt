@@ -251,16 +251,43 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='contentSlideRead'){if(!featureFlags().slides)return {error:'featureDisabled'};const {revision,config}=read(),advanced=actorCanCapability(actor,'contentSlideAdvancedRead');return {revision,value:{slides:config.slides.map(s=>advanced?s:{...s,cta:{ar:'تصفح المتجر',en:'Explore shop'},route:'shop',customUrl:undefined}),autoplay:advanced?config.autoplay:false}};}
+ if('kind'in a&&a.kind==='slide'&&a.action.startsWith('contentHome')){if(!featureFlags().slides||a.action==='contentHomeMediaEdit'&&!featureFlags().media)return {error:'featureDisabled'};if(!actorCanCapability(actor,a.action.replace('contentHome','contentSlide')))return {error:'forbidden'};}
  if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
  if(a.action==='contentArticleBodyRead'){const {revision,config}=read();const row=config.articles?.find(x=>x.id===a.id);if(!row)return {error:'notFound'};return {revision,body:{body:row.body,wysiwygBody:row.wysiwygBody,richBody:row.richBody}};}
- if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...config.slides.map(({id,title,description,visible,image})=>({id,title,description,visible,image,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible,image})=>({id,title,description,visible,image:image??null,kind:'section' as const}))]};}
+ if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...(featureFlags().slides&&actorCanCapability(actor,'contentSlideRead')?config.slides:[]).map(({id,title,description,visible,image})=>({id,title,description,visible,image,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible,image})=>({id,title,description,visible,image:image??null,kind:'section' as const}))]};}
  if(a.action==='contentZodiacRead'){const {revision,config}=read();return {revision,rows:(config.zodiac??[]).map(({id,name,period,description,stone})=>({id,name,period,description,stone}))};}
  if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='contentSlideSave'){
+   const flags=featureFlags();if(!flags.slides)return {error:'featureDisabled'};
+   const can=(p:string)=>actorCanCapability(actor,p),advanced=can('contentSlideAdvancedRead'),before=config.slides,after=a.value.slides;
+   const beforeIds=new Set(before.map(s=>s.id)),afterIds=new Set(after.map(s=>s.id));
+   if(before.some(s=>!afterIds.has(s.id)&&(!can('contentSlideDelete')||s.visible&&!can('contentSlidePublish'))))return {error:'forbidden'};
+   if(a.value.autoplay!==(advanced?config.autoplay:false)&&!can('contentSlideAutoplayEdit'))return {error:'forbidden'};
+   const expected=[...before.filter(s=>afterIds.has(s.id)).map(s=>s.id),...after.filter(s=>!beforeIds.has(s.id)).map(s=>s.id)];
+   if(!isDeepStrictEqual(expected,after.map(s=>s.id))&&!can('contentSlideReorder'))return {error:'forbidden'};
+   const defaults={cta:{ar:'تصفح المتجر',en:'Explore shop'},route:'shop' as const,customUrl:undefined,art:'hero-01' as const,visible:false,image:null};
+   const copy=(s:typeof before[number])=>[s.title,s.description];
+   const links=(s:Pick<typeof before[number],'cta'|'route'|'customUrl'>)=>[s.cta,s.route,s.customUrl];
+   for(const next of after){
+    const old=before.find(s=>s.id===next.id);
+    if(!old&&!can('contentSlideCreate'))return {error:'forbidden'};
+    if(old&&!isDeepStrictEqual(copy(old),copy(next))&&!can('contentSlideTextEdit'))return {error:'forbidden'};
+    if(!isDeepStrictEqual(links(advanced?old??defaults:defaults),links(next))&&!can('contentSlideCtaEdit'))return {error:'forbidden'};
+    if(next.art!==(old??defaults).art)return {error:'forbidden'};
+    if(next.visible!==(old??defaults).visible&&!can('contentSlidePublish'))return {error:'forbidden'};
+    if(next.image!==(old??defaults).image){if(!flags.media||!can('contentSlideMediaEdit'))return {error:'forbidden'};if(next.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(next.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(next.image)))return {error:'invalid'};}
+   }
+   config.slides=after.map(s=>{const old=before.find(row=>row.id===s.id)??defaults;return advanced?s:{...s,cta:old.cta,route:old.route,customUrl:old.customUrl};});
+   if(advanced)config.autoplay=a.value.autoplay;
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'slides');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='scheduleSave'){
    if(!featureFlags().schedule)return {error:'featureDisabled'};
    const next=a.value,can=(key:string)=>actorCanCapability(actor,key);

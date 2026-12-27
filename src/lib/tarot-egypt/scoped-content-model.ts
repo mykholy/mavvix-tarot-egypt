@@ -3,6 +3,8 @@ import {lunarZodiacSchema} from './lunar-zodiac';
 import {configSchema,faqSchema,zodiacSchema,articleSchema,blockSchema,slideSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=faqSchema.shape.id,copy=faqSchema.omit({id:true}).strict();
 const homeKind=z.enum(['slide','section']);
+export const slideValueSchema=z.object({slides:configSchema.shape.slides,autoplay:z.boolean()}).strict();
+export type SlideValue=z.infer<typeof slideValueSchema>;
 export const scheduleValueSchema=z.object({week:configSchema.shape.week,exceptions:configSchema.shape.exceptions,step:configSchema.shape.step,bookingHorizon:configSchema.shape.bookingHorizon}).strict();
 export type ScheduleValue=z.infer<typeof scheduleValueSchema>;
 export const articleDraftSchema=articleSchema.pick({id:true,title:true,category:true,excerpt:true,body:true}).strict();
@@ -12,6 +14,8 @@ export type ArticleBody=z.infer<typeof articleBodySchema>&Pick<z.infer<typeof ar
 export const homeDraftSchema=blockSchema.pick({id:true,title:true,description:true}).strict();
 export type HomeDraft=z.infer<typeof homeDraftSchema>;
 export const contentActionSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('contentSlideRead')}).strict(),
+ z.object({action:z.literal('contentSlideSave'),revision,value:slideValueSchema}).strict(),
  z.object({action:z.literal('scheduleRead')}).strict(),
  z.object({action:z.literal('scheduleSave'),revision,value:scheduleValueSchema}).strict(),
  z.object({action:z.literal('contentLunarRead')}).strict(),

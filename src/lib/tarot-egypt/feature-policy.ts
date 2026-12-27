@@ -57,6 +57,7 @@ export function actionFeature(action:unknown):FeatureKey|undefined{
  if(action.startsWith('contentLunar'))return 'lunarZodiac';
  if(action.startsWith('contentZodiac'))return 'zodiac';
  if(action.startsWith('contentArticle'))return 'articles';
+ if(action.startsWith('contentSlide'))return 'slides';
  if(action.startsWith('contentHome'))return 'sections';
  if(action.startsWith('settingsBrand')||action.startsWith('settingsNavigation'))return 'brand';
  if(action.startsWith('settingsShipping'))return 'shipping';
