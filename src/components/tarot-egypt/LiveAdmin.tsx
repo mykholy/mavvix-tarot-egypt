@@ -36,6 +36,7 @@ import {AdminRecordRegister} from './AdminRecordRegister';
 import {WysiwygEditor} from './WysiwygEditor';
 import {MarketingEditor} from './MarketingEditor';
 import {GrowthStudio} from './GrowthStudio';
+import {growthStudioMetrics} from '@/lib/tarot-egypt/growth-studio-model';
 import {AdPixelSettingsEditor} from './AdPixelSettingsEditor';
 import {StorefrontAssistanceEditor} from './StorefrontAssistanceEditor';
 import {LunarZodiacEditor} from './LunarZodiacEditor';
@@ -119,7 +120,7 @@ export function LiveAdmin({locale,initial,initialTab,features}:{locale:Lang;init
  {tab==='media'&&<MediaLibrary locale={locale}/>}
  {tab==='staff'&&<StaffAccounts locale={locale} features={features}/>}
  {tab==='recovery'&&<RecoveryWorkspace locale={locale} config={draft} onChange={cartRecovery=>patch({cartRecovery})}/>}
- {tab==='growth'&&<GrowthStudio locale={locale} config={draft} dirty={dirty} onNavigate={selectTab} features={features}/>}
+ {tab==='growth'&&<GrowthStudio locale={locale} brand={draft.brand[locale]} metrics={growthStudioMetrics(draft)} dirty={dirty} onNavigate={selectTab} features={features}/>}
  {tab==='adPixels'&&<AdPixelSettingsEditor locale={locale} value={draft.adPixels} saved={snapshot.config.adPixels} onChange={adPixels=>patch({adPixels})}/>}
  {tab==='marketing'&&<MarketingEditor locale={locale} value={draft.marketing} onChange={marketing=>patch({marketing})} renderImage={(value,onChange)=><Upload locale={locale} value={value} onChange={onChange}/>}/>}
  {tab==='loyalty'&&<LoyaltyEditor locale={locale} config={draft} onChange={loyalty=>patch({loyalty})}/>}

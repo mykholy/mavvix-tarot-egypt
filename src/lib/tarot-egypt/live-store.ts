@@ -8,6 +8,9 @@ import 'server-only';
 import {ensureAttributionTables,saveAttribution,attributionReport} from './attribution-store';
 import {ensureRefundTables,refundView,recordRefund} from './refund-store';
 import {ensureShipmentTables,shipmentEvents,recordShipment,shipmentBlocksCancellation} from './shipment-store';
+import {loyaltyValue} from './loyalty-model';
+import {growthStudioMetrics} from './growth-studio-model';
+import {staffSectionAccess,type StaffSection} from './admin-section-policy';
 import {ensureLoyaltyTables,reconcileLoyalty,loyaltySummary,loyaltyBalance} from './loyalty-store';
 import {ensureCustomerTables,customerActor,customerAccount} from './customer-account-store';
 import type {CustomerAccountAction} from './customer-account-model';
@@ -41,7 +44,7 @@ import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
 import {exportCatalogCsv} from './catalog-csv.mjs';
 import {featureFlags,effectivePublicConfig,disabledConfigChanged} from './feature-server';
-import {ordersEnabled,bookingsEnabled} from './feature-policy';
+import {ordersEnabled,bookingsEnabled,tabEnabled} from './feature-policy';
 import {planCatalogImport} from './catalog-import-plan.mjs';
 import {fillMissingProductSkus} from './product-identifiers';
 export const ADMIN_COOKIE='tarot_egypt_admin';
@@ -251,6 +254,8 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='growthRead'){const flags=featureFlags();if(!flags.growthStudio)return {error:'featureDisabled'};const access=staffSectionAccess(actor,flags),{config}=read();return {metrics:growthStudioMetrics(config,id=>tabEnabled(flags,id)&&(actor.role==='owner'||access[(id==='sections'?'homepage':id) as StaffSection]===true))};}
+ if(a.action==='loyaltyRead'){if(!featureFlags().loyalty)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:loyaltyValue(config.loyalty)};}
  if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
@@ -261,6 +266,15 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='loyaltySave'){
+   if(!featureFlags().loyalty)return {error:'featureDisabled'};
+   const before=loyaltyValue(config.loyalty),after=a.value,can=(p:string)=>actorCanCapability(actor,p);
+   if(before.enabled!==after.enabled&&!can('loyaltyEarningToggle')||before.spendPerPoint!==after.spendPerPoint&&!can('loyaltySpendEdit')||before.redemption.enabled!==after.redemption.enabled&&!can('loyaltyRedemptionToggle')||before.redemption.valuePerPoint!==after.redemption.valuePerPoint&&!can('loyaltyPointValueEdit')||before.redemption.maxPercent!==after.redemption.maxPercent&&!can('loyaltyMaxDiscountEdit'))return {error:'forbidden'};
+   if(isDeepStrictEqual(before,after))return {ok:true,revision:current.revision};
+   config.loyalty={...after,...(!config.loyalty?.redemption&&isDeepStrictEqual(before.redemption,after.redemption)?{redemption:undefined}:{})};
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'loyalty');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='scheduleSave'){
    if(!featureFlags().schedule)return {error:'featureDisabled'};
    const next=a.value,can=(key:string)=>actorCanCapability(actor,key);

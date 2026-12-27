@@ -3,13 +3,15 @@ import {actorCanCapability,actorCanReadOrders,actorCanReadCustomerDirectory,type
 
 // The order here is also the default allowed landing page order. Never derive
 // authority from the URL or the visibility of a client-side navigation item.
-export const staffSections=['overview','analytics','orders','customers','bookings','schedule','products','categories','reviews','recovery','media','faq','promotions','zodiac','lunarZodiac','articles','homepage','brand','shipping','settings'] as const;
+export const staffSections=['overview','analytics','growth','loyalty','orders','customers','bookings','schedule','products','categories','reviews','recovery','media','faq','promotions','zodiac','lunarZodiac','articles','homepage','brand','shipping','settings'] as const;
 export type StaffSection=typeof staffSections[number];
 export type StaffSectionAccess=Record<StaffSection,boolean>;
 
 export function staffSectionAccess(actor:AdminActor,features:FeatureFlags):StaffSectionAccess{
  const has=(capability:string)=>actorCanCapability(actor,capability);
  return {
+  growth:features.growthStudio&&has('growthRead'),
+  loyalty:features.loyalty&&has('loyaltyRead'),
   overview:features.overview&&has('analyticsOverviewRead'),
   analytics:features.advancedAnalytics&&has('analyticsAdvancedRead'),
   orders:features.orders&&actorCanReadOrders(actor),
