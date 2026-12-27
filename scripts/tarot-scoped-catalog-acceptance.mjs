@@ -92,6 +92,8 @@ export async function scopedCatalogAcceptance({operator,browser,base,successful,
  const structureCtx=await browser.newContext({baseURL:base,extraHTTPHeaders:{'X-Real-IP':'192.0.2.225'}});try{
  await successful(structureCtx,{action:'login',email:'qa-catalog-price@example.invalid',password});
  const result=await successful(structureCtx,{action:'catalogProductRead',query:fixture.id}),original=result.rows.find(x=>x.id===fixture.id),draft=structuredClone(original.variations);
+ assert.equal((await api(structureCtx,{action:'catalogProductVariationsSave',revision:result.revision,id:fixture.id,variations:null})).status(),403);
+ const guardPage=await structureCtx.newPage();await guardPage.goto('/en/admin?section=products');await guardPage.getByLabel('Search',{exact:true}).fill(fixture.id);await guardPage.getByRole('button',{name:'Search',exact:true}).click();await guardPage.getByTestId('scoped-catalog-register').locator('tr').filter({has:guardPage.getByText(fixture.id,{exact:true})}).getByRole('button',{name:'Product variations',exact:true}).click();await guardPage.getByTestId('variant-grid').waitFor();assert.equal(await guardPage.getByRole('button',{name:'Use simple product',exact:true}).count(),0);await guardPage.close();
  draft.attributes[0].values.push({id:'large',name:{ar:'كبير',en:'Large'}});
  draft.items.push({id:'large',sku:'QA-SCOPED-VARIANT-L',options:{size:'large'},price:0,stock:1,image:null,visible:false});
  assert.equal((await api(structureCtx,{action:'catalogProductVariationsSave',revision:result.revision,id:fixture.id,variations:draft})).status(),403);
