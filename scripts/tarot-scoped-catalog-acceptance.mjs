@@ -28,7 +28,7 @@ export async function scopedCatalogAcceptance({operator,browser,base,successful,
  assert.equal((await successful(operator,{action:'read'})).revision,sharedProductBefore.revision);
  await page.goto('/en/admin?section=products');await page.getByLabel('Search',{exact:true}).fill(p.id);await page.getByRole('button',{name:'Search',exact:true}).click();
  await page.getByTestId('scoped-catalog-register').locator('tr').filter({has:page.getByText(p.id,{exact:true})}).getByRole('button',{name:'Open product editor',exact:true}).click();
- const unified=page.getByTestId('shared-product-editor');await unified.waitFor();assert.equal(await unified.getByLabel('Stock',{exact:true}).count(),0);assert.equal(await unified.getByLabel('SKU',{exact:true}).count(),0);assert.equal(await unified.getByText('Fulfilment type',{exact:true}).count(),0);
+ const unified=page.getByTestId('shared-product-editor');await unified.waitFor();assert.equal(await unified.getByLabel('Stock',{exact:true}).count(),0);assert.equal(await unified.getByLabel('SKU',{exact:true}).count(),0);assert.equal(await unified.getByLabel('Fulfilment type',{exact:true}).count(),0);
  await unified.getByLabel('Price EGP',{exact:true}).fill(String((newPrice+1)/100));await page.getByRole('button',{name:'Save product',exact:true}).click();await page.getByText('Saved successfully.',{exact:true}).waitFor();
  assert.equal((await successful(operator,{action:'read'})).config.products.find(x=>x.id===p.id).price,newPrice+1);
  pass('Atomic shared product editor: allowed price persists, forged stock, SKU, featured and fulfilment denied without a partial write');
@@ -111,7 +111,7 @@ export async function scopedCatalogAcceptance({operator,browser,base,successful,
   assert.equal((await api(editorCtx,{action:'catalogProductEditorSave',revision:data.revision,id,product:{...item,price:1800}})).status(),409);
   assert.equal((await api(editorCtx,{action:'save',revision:read.revision,config:read.config})).status(),403);
   const ep=await editorCtx.newPage();await ep.goto('/en/admin?section=products');await ep.getByLabel('Search',{exact:true}).fill(id);await ep.getByRole('button',{name:'Search',exact:true}).click();await ep.getByTestId('scoped-catalog-register').locator('tr').filter({has:ep.getByText(id,{exact:true})}).getByRole('button',{name:'Open product editor',exact:true}).click();
-  const editor=ep.getByTestId('shared-product-editor');await editor.waitFor();await editor.getByLabel('SKU',{exact:true}).waitFor();await editor.getByLabel('Stock',{exact:true}).waitFor();await editor.getByText('Fulfilment type',{exact:true}).waitFor();await editor.getByRole('button',{name:'Enable product variations',exact:true}).waitFor();
+  const editor=ep.getByTestId('shared-product-editor');await editor.waitFor();await editor.getByLabel('SKU',{exact:true}).waitFor();await editor.getByLabel('Stock',{exact:true}).waitFor();await editor.getByLabel('Fulfilment type',{exact:true}).waitFor();await editor.getByRole('button',{name:'Enable product variations',exact:true}).waitFor();
   await editor.getByLabel('Stock',{exact:true}).fill('7');await ep.getByRole('button',{name:'Save product',exact:true}).click();await ep.getByText('Saved successfully.',{exact:true}).waitFor();read=await successful(operator,{action:'read'});assert.equal(read.config.products.find(x=>x.id===id).stock,7);
   await successful(editorCtx,{action:'catalogProductDelete',revision:read.revision,id});await ep.close();
   pass('Full product manager: atomic create and edit through shared owner form, stale write and owner global save denied');
