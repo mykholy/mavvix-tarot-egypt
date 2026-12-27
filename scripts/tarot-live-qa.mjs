@@ -828,7 +828,7 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   assert.equal(await scopedPixelPage.getByLabel('Meta Pixel ID',{exact:true}).isDisabled(),true);
   assert.equal(await scopedPixelPage.getByLabel('Publish advertising landing',{exact:true}).count(),0);
   assert.equal(await scopedPixelPage.getByRole('button',{name:'Choose campaign image',exact:true}).count(),0);
-  const pixelHeading=scopedPixelPage.getByRole('group',{name:'Headline',exact:true}).getByLabel('English',{exact:true});const pixelSave=scopedPixelPage.getByRole('button',{name:'Save changes',exact:true});
+  const pixelHeading=scopedPixelPage.getByTestId('ad-pixel-copy-heading-en');const pixelSave=scopedPixelPage.getByRole('button',{name:'Save changes',exact:true});
   await pixelHeading.fill('QA temporary headline');assert.equal(await pixelSave.isEnabled(),true);await pixelHeading.fill(scopedPixelsOriginal.value.heading.en);assert.equal(await pixelSave.isDisabled(),true);
   const changedPixel=structuredClone(scopedPixelsOriginal.value);changedPixel.heading.en='QA scoped headline';
   for(const key of ['meta','tiktok','snap']){changedPixel[key].approved=false;changedPixel[key].enabled=false;}
