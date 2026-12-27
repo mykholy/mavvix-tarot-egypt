@@ -22,6 +22,7 @@ import type {RecoveryAction} from './recovery-model';
 import {ensureMediaTables,organizeMedia,restoreReferencedMedia} from './media-store';
 import type {MediaAction,MediaListing} from './media-model';
 import {isDeepStrictEqual} from 'node:util';
+import {lunarSettings} from './lunar-zodiac';
 import {ensureReviewTables,reviewAction} from './review-store';
 import type {ReviewAction} from './review-model';
 import {pricePromotion} from './promotion-model';
@@ -33,7 +34,7 @@ import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cair
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
-import {actorCanAction,actorCanBulkOrder,actorCanReadCustomerDirectory,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
+import {actorCanAction,actorCanBulkOrder,actorCanContentAction,actorCanReadCustomerDirectory,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
 import type {ScopedMarketingAction} from './scoped-marketing-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
@@ -249,7 +250,8 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 }
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
- if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
  if(a.action==='contentArticleBodyRead'){const {revision,config}=read();const row=config.articles?.find(x=>x.id===a.id);if(!row)return {error:'notFound'};return {revision,body:{body:row.body,wysiwygBody:row.wysiwygBody,richBody:row.richBody}};}
  if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...config.slides.map(({id,title,description,visible,image})=>({id,title,description,visible,image,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible,image})=>({id,title,description,visible,image:image??null,kind:'section' as const}))]};}
@@ -258,6 +260,18 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='contentLunarSave'){
+   const flags=featureFlags();if(!flags.lunarZodiac)return {error:'featureDisabled'};
+   const before=lunarSettings(config.lunarZodiac),after=a.value;
+   const visibility=(v:typeof before)=>[v.enabled,v.showHome,v.showDirectory];
+   const copy=(v:typeof before)=>[v.title,v.intro,v.credit,v.button,v.cta,v.ctaRoute,v.notice,[...v.signs].sort((a,b)=>a.month-b.month).map(({month,name,description})=>({month,name,description}))];
+   if(!isDeepStrictEqual(visibility(before),visibility(after))&&!actorCanCapability(actor,'contentLunarVisibility'))return {error:'forbidden'};
+   if(!isDeepStrictEqual(copy(before),copy(after))&&!actorCanCapability(actor,'contentLunarCopyEdit'))return {error:'forbidden'};
+   for(const sign of after.signs){const old=before.signs.find(s=>s.month===sign.month)!;if(sign.image!==old.image){if(!flags.media||!actorCanCapability(actor,'contentLunarMediaEdit'))return {error:'forbidden'};if(sign.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(sign.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(sign.image)))return {error:'invalid'};}}
+   config.lunarZodiac={...after,signs:[...after.signs].sort((a,b)=>a.month-b.month)};
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'lunarZodiac');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='contentHomeCreate'||a.action==='contentHomeDelete'||a.action==='contentHomeMediaEdit'){
    const records=a.kind==='slide'?config.slides:config.blocks;
    // Built-in route content is managed by the owner; new scoped sections use custom IDs.

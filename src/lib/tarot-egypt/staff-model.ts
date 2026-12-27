@@ -66,6 +66,11 @@ export function actorCanReadCustomerDirectory(actor:AdminActor|undefined){
  return !!actor&&(actor.role==='owner'||actorCanCapability(actor,'customerDirectoryRead')&&actorCanReadOrders(actor)&&actorCanReadCustomer(actor)&&actorCanReadFinance(actor)&&actorCanCapability(actor,'shipmentRead')&&actorCanCapability(actor,'orderDetails'));
 }
 
+export function actorCanContentAction(actor:AdminActor|undefined,action:string){
+ if(action==='contentLunarSave')return actorCanCapability(actor,'contentLunarRead')&&['contentLunarCopyEdit','contentLunarMediaEdit','contentLunarVisibility'].some(p=>actorCanCapability(actor,p));
+ return actorCanCapability(actor,action);
+}
+
 export function actorCanBulkOrder(actor:AdminActor|undefined,target?:string){
  if(!actor||(target!=='confirmed'&&target!=='processing'))return false;
  return actor.role==='owner'||actorCanReadOrders(actor)&&actorCanCapability(actor,target==='confirmed'?'orderBulkConfirm':'orderBulkProcess')&&actorCanCapability(actor,target==='confirmed'?'orderConfirm':'orderProcess');
