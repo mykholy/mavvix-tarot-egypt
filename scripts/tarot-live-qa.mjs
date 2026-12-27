@@ -615,7 +615,7 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   await crmPage.getByRole('button',{name:'Search',exact:true}).click();
   const crmLink=crmPage.getByRole('button',{name:'Open latest order '+crm.rows[0].reference,exact:true}).first();await crmLink.click();
   await crmPage.getByRole('heading',{name:crm.rows[0].reference,exact:true}).waitFor();
-  await successful(restart,{action:'staffRoleUpdate',id:crmRole.id,name:crmRole.name,permissions:crmPermissions.filter(p=>p!=='customerDirectoryRead')});
+  await successful(restart,{action:'staffRoleUpdate',id:crmRole.id,name:'QA CRM directory',permissions:crmPermissions.filter(p=>p!=='customerDirectoryRead')});
   assert.equal((await api(crmCtx,{action:'staffCustomerList'})).status(),401);
   await successful(crmCtx,{action:'login',email:crmEmail,password:crmPwd});
   assert.equal((await api(crmCtx,{action:'staffCustomerList'})).status(),403);
