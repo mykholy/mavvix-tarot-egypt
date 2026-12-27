@@ -67,6 +67,7 @@ export function actorCanReadCustomerDirectory(actor:AdminActor|undefined){
 }
 
 export function actorCanContentAction(actor:AdminActor|undefined,action:string){
+ if(action==='productSetSave')return actorCanCapability(actor,'productSetRead')&&['productSetCreate', 'productSetCopyEdit', 'productSetItemAdd', 'productSetItemRemove', 'productSetPublish', 'productSetDelete'].some(p=>actorCanCapability(actor,p));
  if(action==='scheduleSave')return actorCanCapability(actor,'scheduleRead')&&["scheduleIntervalEdit","scheduleHorizonEdit","scheduleWeekAdd","scheduleWeekEdit","scheduleWeekRemove","scheduleExceptionAdd","scheduleExceptionEdit","scheduleExceptionRemove"].some(p=>actorCanCapability(actor,p));
  if(action==='contentLunarSave')return actorCanCapability(actor,'contentLunarRead')&&['contentLunarCopyEdit','contentLunarMediaEdit','contentLunarVisibility'].some(p=>actorCanCapability(actor,p));
  return actorCanCapability(actor,action);
@@ -76,3 +77,4 @@ export function actorCanBulkOrder(actor:AdminActor|undefined,target?:string){
  if(!actor||(target!=='confirmed'&&target!=='processing'))return false;
  return actor.role==='owner'||actorCanReadOrders(actor)&&actorCanCapability(actor,target==='confirmed'?'orderBulkConfirm':'orderBulkProcess')&&actorCanCapability(actor,target==='confirmed'?'orderConfirm':'orderProcess');
 }
+

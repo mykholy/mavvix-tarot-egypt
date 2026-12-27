@@ -461,6 +461,53 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
  await page.goto(p+'/products/qa-set-a');await page.evaluate(()=>sessionStorage.removeItem('tarot-egypt-live-cart'));await page.reload();await page.getByRole('heading',{name:'QA curated set'}).waitFor();await page.getByRole('button',{name:'Add set to bag',exact:true}).click();const setBag=page.getByRole('dialog',{name:'Shopping bag'});await setBag.waitFor();assert.equal(await setBag.getByText('qa-set-a',{exact:true}).count(),1);assert.equal(await setBag.getByText('qa-set-b',{exact:true}).count(),1);const storedSet=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('tarot-egypt-live-cart')));assert.deepEqual(storedSet,{'qa-set-a':1,'qa-set-b':1});
  const setQuote=(await successful(visitor,{action:'quote',items:[{id:'qa-set-a',quantity:1},{id:'qa-set-b',quantity:1}],governorate:'cairo'})).quote;assert.equal(setQuote.subtotal,37000);
  for(const lang of ['ar','en'])for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});await page.goto('/'+lang+'/products/qa-set-a');await page.getByRole('heading',{name:lang==='ar'?'مجموعة اختبار':'QA curated set'}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);if(width===390||width===1440)await page.screenshot({path:join(output,'curated-set-'+lang+'-'+width+'.png'),fullPage:true});}
+
+ const setsOriginal=await successful(restart,{action:'productSetRead'});
+ assert.equal((await api(visitor,{action:'productSetRead'})).status(),401);
+ assert.ok(setsOriginal.products.every(p=>Object.keys(p).sort().join(',')==='eligible,id,image,name,price'));
+ const setsPw=randomUUID()+randomUUID(),setsEmail='qa-set-manager-'+randomUUID()+'@example.invalid';
+ const setsStaff=await successful(restart,{action:'staffCreate',name:'QA sets',email:setsEmail,password:setsPw,role:'support',permissions:[]});
+ const setsRole=await successful(restart,{action:'staffRoleCreate',name:'QA sets copy',permissions:['productSetRead','productSetCopyEdit']});
+ const setsCtx=await browser.newContext({baseURL:base,extraHTTPHeaders:{'X-Real-IP':'192.0.2.233'}});
+ try{
+  await successful(restart,{action:'staffRoleAssign',staffId:setsStaff.id,roleId:setsRole.id});
+  await successful(setsCtx,{action:'login',email:setsEmail,password:setsPw});
+  assert.deepEqual(await successful(setsCtx,{action:'productSetRead'}),setsOriginal);
+  const setDraft=structuredClone(setsOriginal.value),setRecord=setDraft.find(s=>s.id==='qa-set');
+  assert.ok(setRecord);
+  const mutateSet=change=>({action:'productSetSave',revision:setsOriginal.revision,value:setDraft.map(row=>row.id==='qa-set'?{...row,...change}:row)});
+  for(const request of [mutateSet({active:false}),mutateSet({products:[...setRecord.products,'another-product']}),mutateSet({products:['qa-set-a','another-product']}),{action:'productSetSave',revision:setsOriginal.revision,value:[]},{action:'productSetSave',revision:setsOriginal.revision,value:[...setDraft,{...setRecord,id:'qa-denied-set'}]}])assert.equal((await api(setsCtx,request)).status(),403);
+  const setsPage=await setsCtx.newPage();await setsPage.setViewportSize({width:1440,height:900});await setsPage.goto('/en/admin?section=sets');await setsPage.getByTestId('product-set-editor').waitFor();
+  assert.equal(await setsPage.getByRole('button',{name:'New set',exact:true}).count(),0);
+  await setsPage.getByRole('button',{name:'Edit QA curated set',exact:true}).click();
+  assert.equal(await setsPage.getByLabel('Publish set',{exact:true}).isDisabled(),true);
+  assert.equal(await setsPage.getByRole('button',{name:'Remove set',exact:true}).count(),0);
+  assert.equal(await setsPage.getByLabel('Search available products',{exact:true}).count(),0);
+  const editedTitle={...setRecord.title,en:'QA temporarily renamed set'};await successful(setsCtx,mutateSet({title:editedTitle}));
+  const setsUpdated=await successful(restart,{action:'productSetRead'});
+  assert.equal(setsUpdated.value.find(s=>s.id==='qa-set').title.en,editedTitle.en);
+  assert.equal((await api(setsCtx,mutateSet({title:setRecord.title}))).status(),409);
+  const allSetPermissions=['productSetRead','productSetCreate','productSetCopyEdit','productSetItemAdd','productSetItemRemove','productSetPublish','productSetDelete'];
+  await successful(restart,{action:'staffRoleUpdate',id:setsRole.id,name:'QA sets full',permissions:allSetPermissions});
+  assert.equal((await api(setsCtx,{action:'productSetRead'})).status(),401);
+  await successful(setsCtx,{action:'login',email:setsEmail,password:setsPw});
+  assert.equal((await api(setsCtx,{action:'read'})).status(),403);
+  assert.equal((await api(setsCtx,{action:'staffList'})).status(),403);
+  const eligibleSetIds=setsUpdated.products.filter(p=>p.eligible).map(p=>p.id);
+  const newSet={id:'qa-scoped-set',title:{ar:'مجموعة جديدة',en:'New set'},description:{ar:'',en:''},active:false,products:eligibleSetIds.slice(0,2)};
+  assert.equal((await api(setsCtx,{action:'productSetSave',revision:setsUpdated.revision,value:[{...newSet,products:[eligibleSetIds[0],'missing-product']},...setsUpdated.value]})).status(),422);
+  await successful(setsCtx,{action:'productSetSave',revision:setsUpdated.revision,value:[newSet,...setsUpdated.value]});
+  const setsCreated=await successful(restart,{action:'productSetRead'});assert.equal(setsCreated.value[0].id,newSet.id);
+  await successful(setsCtx,{action:'productSetSave',revision:setsCreated.revision,value:setsUpdated.value});
+  await setsPage.goto('/en/admin?section=sets');await setsPage.getByTestId('product-set-editor').waitFor();assert.equal(await setsPage.getByRole('button',{name:'New set',exact:true}).count(),1);
+  await setsPage.getByRole('button',{name:'Edit QA temporarily renamed set',exact:true}).click();assert.equal(await setsPage.getByRole('button',{name:'Remove set',exact:true}).count(),1);assert.equal(await setsPage.getByLabel('Publish set',{exact:true}).isEnabled(),true);
+  await successful(restart,{action:'staffRoleUpdate',id:setsRole.id,name:'QA sets read only',permissions:['productSetRead']});
+  await successful(setsCtx,{action:'login',email:setsEmail,password:setsPw});const setsReadOnly=await successful(setsCtx,{action:'productSetRead'});assert.equal((await api(setsCtx,{action:'productSetSave',revision:setsReadOnly.revision,value:setsOriginal.value})).status(),403);
+  await setsPage.goto('/en/admin?section=sets');await setsPage.getByRole('button',{name:'View QA temporarily renamed set',exact:true}).waitFor();assert.equal(await setsPage.getByRole('button',{name:'Save changes',exact:true}).count(),0);
+ }finally{
+  await setsCtx.close();const latestSets=await successful(restart,{action:'productSetRead'});if(JSON.stringify(latestSets.value)!==JSON.stringify(setsOriginal.value))await successful(restart,{action:'productSetSave',revision:latestSets.revision,value:setsOriginal.value});await successful(restart,{action:'staffUpdate',id:setsStaff.id,active:false});
+ }
+ pass('Product sets: shared staff UI, safe projection, granular server authorization, revision check, creation/deletion and session revocation');
  const setHidden=await successful(restart,{action:'read'});setHidden.config.products.find(p=>p.id==='qa-set-b').stock=0;await successful(restart,{action:'save',revision:setHidden.revision,config:setHidden.config});await page.goto(p+'/products/qa-set-a');assert.equal(await page.getByRole('heading',{name:'QA curated set'}).count(),0);pass('Curated sets: one-click multi-item cart, server sum, automatic stock visibility and responsive AR/EN');
 
  for(const lng of ['ar','en'])for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});await page.goto('/'+lng+'/products/qa-set-a');const trigger=page.getByRole('button',{name:lng==='ar'?'إضافة للسلة':'Add to bag',exact:true});await trigger.waitFor();await trigger.focus();await trigger.click();const drawer=page.getByRole('dialog',{name:lng==='ar'?'سلة التسوق':'Shopping bag'});await drawer.waitFor();assert.equal(await drawer.evaluate(d=>d.matches(':modal')),true);assert.equal(await page.evaluate(()=>document.body.style.overflow),'hidden');const box=await drawer.boundingBox();assert.ok(box&&box.width<=width+1&&box.height<=901);assert.equal(await drawer.locator('[data-testid=checkout-scroll]').evaluate(e=>e.scrollWidth>e.clientWidth+1),false);await page.keyboard.press('Tab');assert.equal(await drawer.evaluate(d=>d.contains(document.activeElement)),true);if(width===390||width===1440)await page.screenshot({path:join(output,'checkout-drawer-'+lng+'-'+width+'.png')});await page.keyboard.press('Escape');await drawer.waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>document.body.style.overflow),'');assert.equal(await trigger.evaluate(e=>document.activeElement===e),true);}
@@ -706,7 +753,7 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   await successful(gated,{action:'login',email,password});const stored=await successful(gated,{action:'read'});assert.equal(stored.revision,featureBefore.revision);assert.deepEqual(stored.config,featureBefore.config);
   const gatedAnalytics=await successful(gated,{action:'analytics',days:7});for(const key of ['funnel','promotions','attribution'])assert.equal(key in gatedAnalytics,false);assert.ok('orders'in gatedAnalytics);
   assert.equal((await api(gated,{action:'cartRecoveryList'})).status(),403);assert.equal((await api(gated,{action:'cartSave',items:[{id:stored.config.products[0].id,quantity:1}]})).status(),403);assert.equal((await api(gated,{action:'cartForget',token:'0'.repeat(64)})).status(),200);
-  assert.equal((await api(gated,{action:'marketingPromotionRead'})).status(),403);
+  assert.equal((await api(gated,{action:'marketingPromotionRead'})).status(),403);assert.equal((await api(gated,{action:'productSetRead'})).status(),403);
   assert.equal((await api(gated,{action:'save',revision:stored.revision,config:{...stored.config,cartRecovery:{enabled:!stored.config.cartRecovery?.enabled,allowContact:false}}})).status(),403);
   const updated=await successful(gated,{action:'save',revision:stored.revision,config:{...stored.config,phone:'01012345678'}});assert.equal(updated.config.phone,'01012345678');assert.deepEqual(updated.config.cartRecovery,stored.config.cartRecovery);
   const gatedPage=await gated.newPage();await gatedPage.setViewportSize({width:1440,height:900});for(const locale of ['ar','en']){await gatedPage.goto('/'+locale+'/admin?section=loyalty');const nav=gatedPage.getByRole('navigation',{name:locale==='ar'?'أقسام الإدارة':'Admin navigation'});await nav.waitFor();for(const name of (locale==='ar'?['برنامج الولاء','السلات المحفوظة','مجموعات المنتجات','صفحات الحملات','مركز التسويق','الإحصائيات','العروض والكوبونات','أدوات التسويق']:['Loyalty points','Saved bags','Product sets','Landing pages','Growth studio','Analytics','Promotions & coupons','Marketing display']))assert.equal(await nav.getByRole('button',{name,exact:true}).count(),0);assert.equal(await nav.getByRole('button',{name:locale==='ar'?'الطلبات':'Orders',exact:true}).count(),1);}

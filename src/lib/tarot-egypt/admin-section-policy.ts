@@ -3,7 +3,7 @@ import {actorCanCapability,actorCanReadOrders,actorCanReadCustomerDirectory,type
 
 // The order here is also the default allowed landing page order. Never derive
 // authority from the URL or the visibility of a client-side navigation item.
-export const staffSections=['overview','analytics','orders','customers','bookings','schedule','products','categories','reviews','recovery','media','faq','promotions','zodiac','lunarZodiac','articles','homepage','brand','shipping','settings'] as const;
+export const staffSections=['overview','analytics','orders','customers','bookings','schedule','products','categories','sets','reviews','recovery','media','faq','promotions','zodiac','lunarZodiac','articles','homepage','brand','shipping','settings'] as const;
 export type StaffSection=typeof staffSections[number];
 export type StaffSectionAccess=Record<StaffSection,boolean>;
 
@@ -18,6 +18,7 @@ export function staffSectionAccess(actor:AdminActor,features:FeatureFlags):Staff
   schedule:features.schedule&&has('scheduleRead'),
   products:features.products&&has('catalogProductRead'),
   categories:features.categories&&has('catalogCategoryRead'),
+  sets:features.productBundles&&has('productSetRead'),
   reviews:features.reviews&&has('reviewsModerateList'),
   recovery:features.cartRecovery&&has('cartRecoveryList'),
   media:features.media&&has('mediaRead'),
@@ -39,3 +40,4 @@ export function resolveStaffSection(value:string|null|undefined,access:StaffSect
  const requested=staffSections.find(section=>section===id);
  return requested&&access[requested]?requested:staffSections.find(section=>access[section]);
 }
+

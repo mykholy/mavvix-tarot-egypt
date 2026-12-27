@@ -36,6 +36,7 @@ import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
 import {actorCanAction,actorCanBulkOrder,actorCanContentAction,actorCanReadCustomerDirectory,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
 import type {ScopedMarketingAction} from './scoped-marketing-model';
+import {eligibleSetProduct,projectSetProducts} from './product-set-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
 import {validationIssues} from './field-validation';
@@ -251,6 +252,7 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='productSetRead'){if(!featureFlags().productBundles)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:config.productSets??[],products:projectSetProducts(config.products,config.productSets??[])};}
  if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
@@ -261,6 +263,26 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='productSetSave'){
+   if(!featureFlags().productBundles)return {error:'featureDisabled'};
+   const before=config.productSets??[],after=a.value,can=(key:string)=>actorCanCapability(actor,key);
+   const eligible=config.products.filter(eligibleSetProduct).map(p=>p.id),beforeIds=new Set(before.map(s=>s.id)),afterIds=new Set(after.map(s=>s.id));
+   if(before.some(s=>!afterIds.has(s.id))&&!can('productSetDelete'))return {error:'forbidden'};
+   if(!isDeepStrictEqual(before.filter(s=>afterIds.has(s.id)).map(s=>s.id),after.filter(s=>beforeIds.has(s.id)).map(s=>s.id)))return {error:'forbidden'};
+   for(const next of after){
+    const existing=before.find(s=>s.id===next.id);
+    if(!existing&&(!can('productSetCreate')||eligible.length<2))return {error:'forbidden'};
+    const old=existing??{title:{ar:'مجموعة جديدة',en:'New set'},description:{ar:'',en:''},active:false,products:eligible.slice(0,2)};
+    if(!isDeepStrictEqual([old.title,old.description],[next.title,next.description])&&!can('productSetCopyEdit'))return {error:'forbidden'};
+    if(old.active!==next.active&&!can('productSetPublish'))return {error:'forbidden'};
+    const added=next.products.filter(id=>!old.products.includes(id)),removed=old.products.filter(id=>!next.products.includes(id));
+    if(added.length&&!can('productSetItemAdd')||removed.length&&!can('productSetItemRemove'))return {error:'forbidden'};
+    if(added.some(id=>!eligible.includes(id)))return {error:'invalid'};
+    if(!isDeepStrictEqual(old.products.filter(id=>next.products.includes(id)),next.products.filter(id=>old.products.includes(id))))return {error:'forbidden'};
+   }
+   config.productSets=after;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'productSets');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='scheduleSave'){
    if(!featureFlags().schedule)return {error:'featureDisabled'};
    const next=a.value,can=(key:string)=>actorCanCapability(actor,key);
@@ -694,3 +716,4 @@ export function storePaymentProof(reference:string,phone:string,bytes:Uint8Array
  d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify({...order.payload,proofSubmitted:true,proofUpdatedAt:now}),now,reference);return true;
 });}
 export function readPaymentProof(reference:string){if(!/^TE-O-[A-F0-9]{16}$/.test(reference))return null;const row=db().prepare('SELECT bytes FROM tarot_payment_proofs WHERE reference=?').get(reference);return row?.bytes instanceof Uint8Array?row.bytes:null;}
+

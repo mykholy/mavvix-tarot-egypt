@@ -57,6 +57,7 @@ export function actionFeature(action:unknown):FeatureKey|undefined{
  if(action.startsWith('contentLunar'))return 'lunarZodiac';
  if(action.startsWith('contentZodiac'))return 'zodiac';
  if(action.startsWith('contentArticle'))return 'articles';
+ if(action.startsWith('productSet'))return 'productBundles';
  if(action.startsWith('contentHome'))return 'sections';
  if(action.startsWith('settingsBrand')||action.startsWith('settingsNavigation'))return 'brand';
  if(action.startsWith('settingsShipping'))return 'shipping';
@@ -76,3 +77,4 @@ export function publicPathEnabled(flags:FeatureFlags,path:string){
 // Pause new business if the management workflow needed to fulfill it is disabled.
 export const ordersEnabled=(flags:FeatureFlags)=>flags.orders&&flags.products;
 export const bookingsEnabled=(flags:FeatureFlags)=>flags.bookings&&flags.services&&flags.schedule;
+

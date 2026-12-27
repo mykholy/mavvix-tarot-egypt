@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {productSetsSchema} from './product-set-model';
 import {lunarZodiacSchema} from './lunar-zodiac';
 import {configSchema,faqSchema,zodiacSchema,articleSchema,blockSchema,slideSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=faqSchema.shape.id,copy=faqSchema.omit({id:true}).strict();
@@ -12,6 +13,8 @@ export type ArticleBody=z.infer<typeof articleBodySchema>&Pick<z.infer<typeof ar
 export const homeDraftSchema=blockSchema.pick({id:true,title:true,description:true}).strict();
 export type HomeDraft=z.infer<typeof homeDraftSchema>;
 export const contentActionSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('productSetRead')}).strict(),
+ z.object({action:z.literal('productSetSave'),revision,value:productSetsSchema}).strict(),
  z.object({action:z.literal('scheduleRead')}).strict(),
  z.object({action:z.literal('scheduleSave'),revision,value:scheduleValueSchema}).strict(),
  z.object({action:z.literal('contentLunarRead')}).strict(),
@@ -46,3 +49,4 @@ export type ZodiacRow=Pick<z.infer<typeof zodiacSchema>,'id'|'name'|'period'|'de
 export type ArticleRow=Pick<z.infer<typeof articleSchema>,'id'|'title'|'excerpt'|'category'|'visible'|'image'>;
 
 export type HomeRow=Pick<z.infer<typeof slideSchema>,'id'|'title'|'description'|'visible'|'image'>&{kind:'slide'|'section'};
+
