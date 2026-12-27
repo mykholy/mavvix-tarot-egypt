@@ -49,3 +49,7 @@ export function bookingStatusCapability(status?:string){return status==='confirm
 export function shipmentStatusCapability(status?:string){return status==='dispatched'?'shipmentDispatch':status==='delivered'?'shipmentDeliver':status==='returned'?'shipmentReturn':'';}
 
 export function orderStatusCapability(status?:string){return status==='confirmed'?'orderConfirm':status==='processing'?'orderProcess':status==='shipped'?'orderShip':status==='completed'?'orderComplete':status==='cancelled'?'orderCancel':'';}
+
+export function actorCanCatalogAction(actor:AdminActor|undefined,action:string){
+ return action==='catalogProductVariationsSave'?['Structure','Sku','MediaEdit','Price','Stock','Publish'].some(s=>actorCanCapability(actor,'catalogProductVariant'+s)):actorCanCapability(actor,action);
+}

@@ -18,6 +18,7 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogProductRecommendationsEdit'),revision,id,copy:productDetailsSchema.pick({related:true,crossSell:true}).strict()}).strict(),
  z.object({action:z.literal('catalogProductPrice'),revision,id,price:productSchema.shape.price}).strict(),
  z.object({action:z.literal('catalogProductStock'),revision,id,stock:productSchema.shape.stock}).strict(),
+ z.object({action:z.literal('catalogProductVariationsSave'),revision,id,variations:productSchema.shape.variations.unwrap().nullable()}).strict(),
  z.object({action:z.literal('catalogProductVariantPrice'),revision,id,variantId:variantSchema.shape.id,price:variantSchema.shape.price}).strict(),
  z.object({action:z.literal('catalogProductVariantStock'),revision,id,variantId:variantSchema.shape.id,stock:variantSchema.shape.stock}).strict(),
  z.object({action:z.literal('catalogProductVariantPublish'),revision,id,variantId:variantSchema.shape.id,visible:z.boolean()}).strict(),

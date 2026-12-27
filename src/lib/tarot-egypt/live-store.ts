@@ -33,7 +33,7 @@ import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cair
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
-import {actorCanAction,actorCanCapability,actorCanReadOrders,type AdminActor,type StaffAction} from './staff-model';
+import {actorCanAction,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,type AdminActor,type StaffAction} from './staff-model';
 import type {ScopedMarketingAction} from './scoped-marketing-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
@@ -358,7 +358,7 @@ function restrictedCsvAllowed(before:LiveConfig['products'],after:LiveConfig['pr
 }
 const csvPreviewToken=(revision:number,csv:string,mode:string)=>hash(JSON.stringify([revision,mode,csv]));
 export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
- if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
+ if(!actorCanCatalogAction(actor,a.action))return {error:'forbidden'};
  if(a.action==='catalogProductCsvExport')return transaction(d=>{
   const {revision,config}=read(d);
   try{const csv=exportCatalogCsv(config.products);recordAudit(d,actor,a.action,'catalog');return {revision,csv};}catch{return {error:'csvExportReviewRequired'};}
@@ -428,6 +428,30 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    }
    case 'catalogProductPrice':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.price=a.price;break;
    case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
+   case 'catalogProductVariationsSave':{
+    if(!p)return {error:'notFound'};
+    const before=p.variations,after=a.variations??undefined;
+    const can=(suffix:string)=>actorCanCapability(actor,'catalogProductVariant'+suffix);
+    const structure=(v:typeof before)=>v?{attributes:v.attributes,items:v.items.map(({id,options})=>({id,options}))}:null;
+    if(!can('Structure')&&!isDeepStrictEqual(structure(before),structure(after)))return {error:'forbidden'};
+    if(!!before!==!!after&&p.visible&&!actorCanCapability(actor,'catalogProductPublish'))return {error:'forbidden'};
+    const old=before?.items??[],next=after?.items??[];
+    for(const item of old){
+     if(next.some(n=>n.id===item.id))continue;
+     if((item.stock!==0&&!can('Stock'))||(item.visible&&!can('Publish'))||(item.image&&(!can('MediaEdit')||!featureFlags().media)))return {error:'forbidden'};
+    }
+    for(const item of next){
+     const previous=old.find(x=>x.id===item.id);
+     const defaults={sku:p.id.slice(0,20)+'-'+item.id.slice(0,8),price:p.price??0,stock:0,image:null,visible:false};
+     const base=previous??defaults;
+     if((item.sku!==base.sku&&!can('Sku'))||(item.price!==base.price&&!can('Price'))||(item.stock!==base.stock&&!can('Stock'))||(item.visible!==base.visible&&!can('Publish')))return {error:'forbidden'};
+     if(item.image!==base.image){
+      if(!can('MediaEdit')||!featureFlags().media)return {error:'forbidden'};
+      if(item.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(item.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(item.image)))return {error:'invalid'};
+     }
+    }
+    p.variations=after;break;
+   }
    case 'catalogProductVariantPrice':case 'catalogProductVariantStock':case 'catalogProductVariantPublish':{
     const variant=p?.variations?.items.find(v=>v.id===a.variantId);if(!variant)return {error:'notFound'};
     if(a.action==='catalogProductVariantPrice')variant.price=a.price;else if(a.action==='catalogProductVariantStock')variant.stock=a.stock;else variant.visible=a.visible;break;
