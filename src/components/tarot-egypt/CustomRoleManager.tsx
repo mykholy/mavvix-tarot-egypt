@@ -10,7 +10,7 @@ import {RoleVisibilityPreview} from './RoleVisibilityPreview';
 import type {FeatureFlags} from '@/lib/tarot-egypt/feature-policy';
 type Action=(body:object)=>Promise<boolean>;
 // Explicit read-only entry capabilities; never auto-grant mutations or dependent access.
-const sectionReadCapabilities=['analyticsOverviewRead','analyticsAdvancedRead','orderRead','customerDirectoryRead','bookingRead','catalogProductRead','catalogCategoryRead','reviewsModerateList','cartRecoveryList','mediaRead','contentFaqRead','marketingPromotionRead','contentZodiacRead','contentLunarRead','contentArticleRead','contentHomeRead','settingsBrandRead','settingsContactRead','settingsShippingRead','settingsNavigationRead'] as const satisfies readonly CustomCapability[];
+const sectionReadCapabilities=['analyticsOverviewRead','analyticsAdvancedRead','orderRead','customerDirectoryRead','bookingRead','scheduleRead','catalogProductRead','catalogCategoryRead','reviewsModerateList','cartRecoveryList','mediaRead','contentFaqRead','marketingPromotionRead','contentZodiacRead','contentLunarRead','contentArticleRead','contentHomeRead','settingsBrandRead','settingsContactRead','settingsShippingRead','settingsNavigationRead'] as const satisfies readonly CustomCapability[];
 
 function RoleForm({locale,features,role,busy,onAction,onClose}:{locale:Lang;features:FeatureFlags;role?:CustomRole;busy:boolean;onAction:Action;onClose:()=>void}){
  const t=(a:string,e:string)=>tx(locale,a,e),[name,setName]=useState(role?.name??''),[selected,setSelected]=useState<CustomCapability[]>(role?.permissions??[]),[search,setSearch]=useState(''),[selectedOnly,setSelectedOnly]=useState(false);

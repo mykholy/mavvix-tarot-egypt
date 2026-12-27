@@ -251,6 +251,7 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
  if(a.action==='contentArticleBodyRead'){const {revision,config}=read();const row=config.articles?.find(x=>x.id===a.id);if(!row)return {error:'notFound'};return {revision,body:{body:row.body,wysiwygBody:row.wysiwygBody,richBody:row.richBody}};}
@@ -260,6 +261,20 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='scheduleSave'){
+   if(!featureFlags().schedule)return {error:'featureDisabled'};
+   const next=a.value,can=(key:string)=>actorCanCapability(actor,key);
+   const subsequence=(small:unknown[],big:unknown[])=>{let i=0;for(const item of big)if(i<small.length&&isDeepStrictEqual(item,small[i]))i++;return i===small.length};
+   const allowed=(before:unknown[],after:unknown[],prefix:string)=>{
+    if(isDeepStrictEqual(before,after))return true;
+    if(after.length>before.length&&!can(prefix+'Add')||after.length<before.length&&!can(prefix+'Remove'))return false;
+    if(can(prefix+'Edit'))return true;
+    return after.length>before.length?subsequence(before,after):after.length<before.length?subsequence(after,before):false;
+   };
+   if(next.step!==config.step&&!can('scheduleIntervalEdit')||next.bookingHorizon!==config.bookingHorizon&&!can('scheduleHorizonEdit')||config.week.some((day,i)=>!allowed(day,next.week[i],'scheduleWeek'))||!allowed(config.exceptions,next.exceptions,'scheduleException'))return {error:'forbidden'};
+   Object.assign(config,next);const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'schedule');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='contentLunarSave'){
    const flags=featureFlags();if(!flags.lunarZodiac)return {error:'featureDisabled'};
    const before=lunarSettings(config.lunarZodiac),after=a.value;
