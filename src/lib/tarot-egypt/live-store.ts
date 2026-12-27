@@ -646,7 +646,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
   const {revision,config}=read(),q=(a.query??'').toLowerCase();
   const matches=(values:string[])=>!q||values.some(v=>v.toLowerCase().includes(q));const rows=a.action==='catalogProductRead'?config.products.filter(p=>matches([p.id,p.name.ar,p.name.en,...(p.sku?[p.sku]:[]),...(p.variations?.items.map(v=>v.sku)??[])])):config.categories.filter(c=>matches([c.id,c.name.ar,c.name.en]));
   const total=rows.length,pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
-  return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible})),...(actorCanCapability(actor,'catalogProductRecommendationsEdit')?{recommendations:config.products.map(({id,name,visible})=>({id,name,visible}))}:{})}:{categoryOrder:config.categories.map(c=>c.id)})};
+  return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible})),...(actorCanCapability(actor,'catalogProductRecommendationsEdit')?{recommendations:config.products.map(({id,name,visible})=>({id,name,visible}))}:{})}:{categoryOrder:config.categories.map(c=>c.id),...(featureFlags().products&&actorCanCapability(actor,'catalogProductRead')?{productMetrics:{published:config.products.filter(p=>p.visible).length,counts:Object.fromEntries(config.categories.map(c=>[c.id,config.products.filter(p=>p.category===c.id).length]))}}:{})})};
  }
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
