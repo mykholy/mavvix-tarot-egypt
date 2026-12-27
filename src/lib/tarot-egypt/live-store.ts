@@ -29,7 +29,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,chmodSync,readFileSync} from 'node:fs';
 import {dirname,resolve,isAbsolute} from 'node:path';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
-import {initialConfig,configSchema,allowedSlots,minutes,cairoNow,variantLabel,productStock,normalizePhone,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
+import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cairoNow,variantLabel,productStock,normalizePhone,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
@@ -389,7 +389,7 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
   const {revision,config}=read(),q=(a.query??'').toLowerCase();
   const matches=(values:string[])=>!q||values.some(v=>v.toLowerCase().includes(q));const rows=a.action==='catalogProductRead'?config.products.filter(p=>matches([p.id,p.name.ar,p.name.en,...(p.sku?[p.sku]:[]),...(p.variations?.items.map(v=>v.sku)??[])])):config.categories.filter(c=>matches([c.id,c.name.ar,c.name.en]));
   const total=rows.length,pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
-  return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible}))}:{})};
+  return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible})),...(actorCanCapability(actor,'catalogProductRecommendationsEdit')?{recommendations:config.products.map(({id,name,visible})=>({id,name,visible}))}:{})}:{categoryOrder:config.categories.map(c=>c.id)})};
  }
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
@@ -402,6 +402,29 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
     const target=a.action==='catalogProductMediaEdit'?p:c;if(!target)return {error:'notFound'};
     if(a.image&&a.image!==target.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(a.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(a.image)))return {error:'invalid'};
     if(target.image!==a.image){target.image=a.image;if(a.action==='catalogProductMediaEdit'&&p)p.illustrativeImage=false;}break;
+   }
+   case 'catalogProductRichEdit':{
+    if(!p)return {error:'notFound'};
+    const imageOps=(ops:ReturnType<typeof legacyToEditor>)=>ops.filter(op=>typeof op.insert==='object');
+    for(const lang of ['ar','en'] as const){
+     const before=p.wysiwygDescription?.[lang]?.length?p.wysiwygDescription[lang]:legacyToEditor(p.richDescription?.[lang],p.description[lang]);
+     const after=a.content[lang].length?a.content[lang]:legacyToEditor(p.richDescription?.[lang],p.description[lang]);
+     if(!isDeepStrictEqual(imageOps(before),imageOps(after)))return {error:'invalid'};
+    }
+    p.wysiwygDescription=a.content;break;
+   }
+   case 'catalogProductDetailsEdit':if(!p)return {error:'notFound'};p.details={...(p.details??emptyProductDetails()),...a.copy};break;
+   case 'catalogProductGalleryEdit':{
+    if(!p)return {error:'notFound'};if(!featureFlags().media)return {error:'featureDisabled'};
+    const previous=p.details?.gallery??[];
+    if(a.gallery.some(id=>!previous.includes(id)&&(id===p.image||!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(id))))return {error:'invalid'};
+    p.details={...(p.details??emptyProductDetails()),gallery:a.gallery};break;
+   }
+   case 'catalogProductRecommendationsEdit':if(!p)return {error:'notFound'};if([...a.copy.related,...a.copy.crossSell].some(id=>id===p.id||!config.products.some(item=>item.id===id)))return {error:'invalid'};p.details={...(p.details??emptyProductDetails()),...a.copy};break;
+   case 'catalogCategoryReorder':{
+    if(!c)return {error:'notFound'};const at=config.categories.findIndex(x=>x.id===a.id),target=at+(a.direction==='up'?-1:1);
+    if(target<0||target>=config.categories.length)return {error:'conflict'};
+    [config.categories[at],config.categories[target]]=[config.categories[target],config.categories[at]];break;
    }
    case 'catalogProductPrice':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.price=a.price;break;
    case 'catalogProductStock':if(!p)return {error:'notFound'};if(p.variations)return {error:'variantEditorRequired'};p.stock=a.stock;break;
