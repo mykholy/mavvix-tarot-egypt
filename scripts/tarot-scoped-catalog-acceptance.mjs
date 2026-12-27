@@ -70,9 +70,9 @@ export async function scopedCatalogAcceptance({operator,browser,base,successful,
  const categoryListing=await successful(ctx,{action:'catalogCategoryRead',query:category.id}),categoryRow=categoryListing.rows.find(x=>x.id===category.id);
  assert.equal((await api(ctx,{action:'catalogCategoryEditorSave',revision:categoryListing.revision,id:category.id,category:{...categoryRow,image:null,visible:!categoryRow.visible}})).status(),403);
  assert.equal((await api(ctx,{action:'catalogCategoryEditorSave',revision:categoryListing.revision,id:category.id,category:{...categoryRow,name:{...categoryRow.name,en:'Unauthorized'}}})).status(),403);
- await page.goto('/en/admin?section=categories');await page.getByLabel('Search',{exact:true}).fill(category.id);await page.getByRole('button',{name:'Search',exact:true}).click();
- await page.getByTestId('scoped-catalog-register').locator('tr').filter({has:page.getByText(category.id,{exact:true})}).getByRole('button',{name:'Open category editor',exact:true}).click();
- const sharedCategory=page.getByTestId('shared-category-editor');await sharedCategory.waitFor();assert.equal(await sharedCategory.getByRole('checkbox',{name:'Visible'}).count(),0);assert.equal(await sharedCategory.getByRole('group',{name:'Name'}).count(),0);
+ await page.goto('/en/admin?section=categories');const categoryRegister=page.getByTestId('shared-category-register');await categoryRegister.getByLabel('Search records',{exact:true}).fill(category.id);
+ await categoryRegister.getByRole('button',{name:'Edit '+categoryRow.name.en,exact:true}).click();
+ const sharedCategory=page.getByTestId('shared-category-form');await sharedCategory.waitFor();assert.equal(await sharedCategory.getByRole('checkbox',{name:'Visible'}).count(),0);assert.equal(await sharedCategory.getByRole('group',{name:'Name'}).count(),0);
  await sharedCategory.getByRole('button',{name:'Remove image',exact:true}).click();await page.getByRole('button',{name:'Save category',exact:true}).click();await page.getByText('Saved successfully.',{exact:true}).waitFor();
  const categorySaved=(await successful(operator,{action:'read'})).config.categories.find(x=>x.id===category.id);assert.equal(categorySaved.image,null);assert.equal(categorySaved.visible,categoryRow.visible);assert.deepEqual(categorySaved.name,categoryRow.name);
  pass('Shared category editor: media-only UI, hidden publication and text controls, rejected mixed writes');
