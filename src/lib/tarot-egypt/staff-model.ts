@@ -10,7 +10,7 @@ export const rolePermissions:Record<StaffRole,StaffPermission[]>={orders:['statu
 export function validPermissions(role:StaffRole,v:StaffPermission[]){return v.every(p=>rolePermissions[role].includes(p))&&(!v.some(p=>p==='orderNote'||p==='customerTag')||v.includes('orderDetails'));}
 export function effectivePermissions(role:StaffRole,v?:StaffPermission[]):StaffPermission[]{return v===undefined?[...rolePermissions[role]]:validPermissions(role,v)?v:[];}
 export type AdminActor={id:string;email:string;name:string;role:StaffRole|'owner';permissions?:StaffPermission[];customRole?:CustomRole};
-export type StaffAccount={id:string;email:string;name:string;role:StaffRole;permissions:StaffPermission[]|null;customRole:CustomRole|null;active:boolean;createdAt:string;updatedAt:string};
+export type StaffAccount={id:string;email:string;name:string;role:StaffRole;permissions:StaffPermission[]|null;customRole:CustomRole|null;active:boolean;credentialResetRequired?:boolean;createdAt:string;updatedAt:string};
 const name=z.string().trim().min(2).max(100),email=z.email().max(160).transform(v=>v.toLowerCase()),password=z.string().min(16).max(128);
 export const staffActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('staffRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
