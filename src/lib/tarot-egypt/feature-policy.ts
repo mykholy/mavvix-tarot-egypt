@@ -61,6 +61,7 @@ export function actionFeature(action:unknown):FeatureKey|undefined{
  if(action.startsWith('settingsBrand')||action.startsWith('settingsNavigation'))return 'brand';
  if(action.startsWith('settingsShipping'))return 'shipping';
  if(action.startsWith('settingsContact'))return 'settings';
+ if(action.startsWith('marketingDisplay'))return 'marketingDisplay';
  if(action.startsWith('marketingPromotion'))return 'promotions';
 }
 export function statusFeature(reference:unknown):FeatureKey|undefined{return typeof reference==='string'?reference.startsWith('TE-B-')?'bookings':reference.startsWith('TE-O-')?'orders':undefined:undefined;}

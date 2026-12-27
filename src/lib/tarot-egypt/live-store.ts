@@ -14,7 +14,7 @@ import type {CustomerAccountAction} from './customer-account-model';
 import {richImages} from './rich-content';
 import {wysiwygImages,legacyToEditor} from './wysiwyg-model';
 import type {ScopedSettingsAction} from './scoped-settings-model';
-import {marketingImages} from './marketing-model';
+import {marketingImages,defaultMarketingBanner,defaultMarketingPopup} from './marketing-model';
 import {campaignImages} from './campaign-model';
 import {shippingFor} from './shipping-model';
 import {ensureRecoveryTables,recoveryAction,completeRecovery} from './recovery-store';
@@ -251,6 +251,7 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='marketingDisplayRead'){if(!featureFlags().marketingDisplay)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:config.marketing??{}};}
  if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
@@ -261,6 +262,23 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='marketingDisplaySave'){
+   const flags=featureFlags();if(!flags.marketingDisplay)return {error:'featureDisabled'};
+   const before=config.marketing??{},after=a.value,can=(p:string)=>actorCanCapability(actor,'marketingDisplay'+p);
+   const different=(a:unknown,b:unknown)=>!isDeepStrictEqual(a,b);
+   if(!before.banner&&after.banner&&!can('BannerConfigure')||before.banner&&!after.banner&&!can('BannerRemove')||!before.popup&&after.popup&&!can('PopupConfigure')||before.popup&&!after.popup&&!can('PopupRemove'))return {error:'forbidden'};
+   if(after.banner){
+    const b=after.banner,old=before.banner??defaultMarketingBanner(b.version);
+    if(different(old.enabled,b.enabled)&&!can('BannerEnable')||different(old.message,b.message)&&!can('BannerCopy')||different(old.style,b.style)&&!can('BannerStyle')||different(old.dismissible,b.dismissible)&&!can('BannerDismiss')||different(old.motion,b.motion)&&!can('BannerMotion')||different(old.cta,b.cta)&&!can('BannerCta')||different(old.schedule,b.schedule)&&!can('BannerSchedule')||different(old.version,b.version)&&!can('BannerReset'))return {error:'forbidden'};
+   }
+   if(after.popup){
+    const p=after.popup,old=before.popup??defaultMarketingPopup(p.version);
+    if(different(old.enabled,p.enabled)&&!can('PopupEnable')||different([old.title,old.body],[p.title,p.body])&&!can('PopupCopy')||different(old.cta,p.cta)&&!can('PopupCta')||different(old.schedule,p.schedule)&&!can('PopupSchedule')||different(old.delaySeconds,p.delaySeconds)&&!can('PopupDelay')||different(old.frequency,p.frequency)&&!can('PopupFrequency')||different(old.pages,p.pages)&&!can('PopupPages')||different(old.version,p.version)&&!can('PopupReset'))return {error:'forbidden'};
+    if(p.image!==old.image){if(!flags.media||!can('PopupMedia'))return {error:'forbidden'};if(p.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(p.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(p.image)))return {error:'invalid'};}
+   }
+   config.marketing=after;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'marketing-display');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='scheduleSave'){
    if(!featureFlags().schedule)return {error:'featureDisabled'};
    const next=a.value,can=(key:string)=>actorCanCapability(actor,key);
