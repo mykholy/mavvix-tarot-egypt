@@ -33,7 +33,7 @@ import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cair
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
-import {actorCanAction,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,type AdminActor,type StaffAction} from './staff-model';
+import {actorCanAction,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
 import type {ScopedMarketingAction} from './scoped-marketing-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
@@ -549,6 +549,18 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
   });
  }
  if(a.action==='ownerCustomerList'){if(actor?.role!=='owner')return {error:'forbidden'};return customerDirectory(db(),a);}
+ if(a.action==='staffOrderList'||a.action==='staffOrderExport'){
+  if(!actor||!actorCanReadOrders(actor)||!featureFlags().orders)return {error:'forbidden'};
+  const customer=actorCanReadCustomer(actor),finance=actorCanReadFinance(actor),shipping=actorCanCapability(actor,'shipmentRead');
+  if((a.payment&&!finance)||(a.delivery&&!shipping)||((a.sort==='valueHigh'||a.sort==='valueLow')&&!finance))return {error:'forbidden'};
+  if(a.action==='staffOrderExport'){
+   if(!actorCanCapability(actor,'orderExport')||!finance||!shipping)return {error:'forbidden'};
+   return exportOwnerOrders(db(),{...a,action:'ownerOrderExport'},customer);
+  }
+  const listing=listOwnerOrders(db(),{...a,action:'ownerOrderList'},customer);
+  const {delivered,returned,value,unknown,...basic}=listing.metrics;
+  return {...listing,metrics:{...basic,...(shipping?{delivered,returned}:{}),...(finance?{value,unknown}:{})},rows:listing.rows.map(({name,phone,city,payment,delivery,...row})=>({...row,...(customer?{name,phone,city}:{}),...(finance?{payment}:{}),...(shipping?{delivery}:{})}))};
+ }
  if(a.action==='ownerOrderList'||a.action==='ownerOrderRead'||a.action==='ownerOrderExport'){if(actor?.role!=='owner')return {error:'forbidden'};return a.action==='ownerOrderList'?listOwnerOrders(db(),a):a.action==='ownerOrderExport'?exportOwnerOrders(db(),a):readOwnerOrder(db(),a.reference);}
  if(a.action==='refundRead'||a.action==='refundRecord'){if(!actor||!actorCanAction(actor,a.action,a.reference))return {error:'forbidden'};return a.action==='refundRead'?refundView(db(),a.reference):transaction(d=>recordRefund(d,a.reference,a.amount,a.evidence,actor));}
  if(a.action==='shipmentRead'||a.action==='shipmentRecord'){if(!actor||!actorCanAction(actor,a.action,a.reference,a.action==='shipmentRecord'?a.event.status:undefined))return {error:'forbidden'};if(a.action==='shipmentRead'){const d=db();if(!d.prepare("SELECT 1 FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference))return {error:'notFound'};return {events:shipmentEvents(d,a.reference)};}return transaction(d=>recordShipment(d,a.reference,a.event,actor));}

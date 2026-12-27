@@ -15,9 +15,10 @@ function cairoMidnight(day:string){
  while(lo<hi){const mid=Math.floor((lo+hi)/2),parts=Object.fromEntries(formatter.formatToParts(new Date(mid)).map(p=>[p.type,p.value]));if(parts.year+'-'+parts.month+'-'+parts.day<day)lo=mid+1;else hi=mid}
  return new Date(lo).toISOString();
 }
-function filters(a:OrderListInput|OrderExportInput){
+function filters(a:OrderListInput|OrderExportInput,customerSearch=true){
  const clauses=["r.kind='order'"],args:SQLInputValue[]=[];
- if(a.query){const q=a.query.trim();clauses.push("(instr(lower(r.reference),lower(?))>0 OR instr(lower(coalesce(json_extract(r.payload,'$.customer.name'),'')),lower(?))>0 OR instr(coalesce(json_extract(r.payload,'$.customer.phone'),''),?)>0 OR instr(lower(coalesce(json_extract(r.payload,'$.customer.email'),'')),lower(?))>0)");args.push(q,q,/^[+\d٠-٩۰-۹\s()-]+$/.test(q)?normalizePhone(q)||q:q,q)}
+ if(a.query&&!customerSearch){clauses.push('instr(lower(r.reference),lower(?))>0');args.push(a.query.trim())}
+ else if(a.query){const q=a.query.trim();clauses.push("(instr(lower(r.reference),lower(?))>0 OR instr(lower(coalesce(json_extract(r.payload,'$.customer.name'),'')),lower(?))>0 OR instr(coalesce(json_extract(r.payload,'$.customer.phone'),''),?)>0 OR instr(lower(coalesce(json_extract(r.payload,'$.customer.email'),'')),lower(?))>0)");args.push(q,q,/^[+\d٠-٩۰-۹\s()-]+$/.test(q)?normalizePhone(q)||q:q,q)}
  if(a.status){clauses.push("r.status=?");args.push(a.status)}
  if(a.payment){clauses.push("("+payment+")=?");args.push(a.payment)}
  if(a.delivery){clauses.push("("+delivery+")=?");args.push(a.delivery)}
@@ -27,14 +28,14 @@ function filters(a:OrderListInput|OrderExportInput){
  const order={newest:'r.created_at DESC,r.reference DESC',oldest:'r.created_at ASC,r.reference ASC',valueHigh:total+' IS NULL,'+total+' DESC,r.reference DESC',valueLow:total+' IS NULL,'+total+' ASC,r.reference ASC'}[a.sort??'newest'];
  return {where,args,order};
 }
-export function listOwnerOrders(d:DatabaseSync,a:OrderListInput):OwnerOrderList{
- const {where,args,order}=filters(a),size=a.size??25;
+export function listOwnerOrders(d:DatabaseSync,a:OrderListInput,customerSearch=true):OwnerOrderList{
+ const {where,args,order}=filters(a,customerSearch),size=a.size??25;
  const summary=d.prepare("SELECT count(*) total,coalesce(sum(r.status='pending'),0) pending,coalesce(sum(r.status='completed'),0) completed,coalesce(sum(r.status='cancelled'),0) cancelled,coalesce(sum(("+delivery+")='delivered'),0) delivered,coalesce(sum(("+delivery+")='returned'),0) returned,coalesce(sum(CASE WHEN r.status!='cancelled' AND ("+payment+")!='refunded' THEN coalesce("+total+",0) ELSE 0 END),0) value,coalesce(sum("+total+" IS NULL),0) unknown"+where).get(...args)!;
  const metrics=Object.fromEntries(Object.entries(summary).map(([k,v])=>[k,Number(v)])) as OrderMetrics;
  const pages=Math.max(1,Math.ceil(metrics.total/size)),page=Math.min(a.page??1,pages);
  return {rows:d.prepare("SELECT "+columns+where+" ORDER BY "+order+" LIMIT ? OFFSET ?").all(...args,size,(page-1)*size).map(row),page,pages,total:metrics.total,metrics};
 }
-export function exportOwnerOrders(d:DatabaseSync,a:OrderExportInput):OwnerOrderExport{const {where,args,order}=filters(a),limit=1000;const total=Number(d.prepare('SELECT count(*) n'+where).get(...args)?.n??0);return {total,limit,rows:d.prepare('SELECT '+columns+where+' ORDER BY '+order+' LIMIT ?').all(...args,limit).map(row).map(({reference,createdAt,status,payment,delivery,items,total})=>({reference,createdAt,status,payment,delivery,items,total}))}}
+export function exportOwnerOrders(d:DatabaseSync,a:OrderExportInput,customerSearch=true):OwnerOrderExport{const {where,args,order}=filters(a,customerSearch),limit=1000;const total=Number(d.prepare('SELECT count(*) n'+where).get(...args)?.n??0);return {total,limit,rows:d.prepare('SELECT '+columns+where+' ORDER BY '+order+' LIMIT ?').all(...args,limit).map(row).map(({reference,createdAt,status,payment,delivery,items,total})=>({reference,createdAt,status,payment,delivery,items,total}))}}
 export function readOwnerOrder(d:DatabaseSync,reference:string):OwnerOrderDetail|{error:string}{
  const v=d.prepare("SELECT r.*, "+delivery+" delivery FROM tarot_requests r WHERE r.kind='order' AND r.reference=?").get(reference);if(!v)return {error:'notFound'};
  const record:LiveRecord={reference,kind:'order',status:v.status as OrderStatus,createdAt:String(v.created_at),updatedAt:String(v.updated_at),payload:JSON.parse(String(v.payload))};
