@@ -12,6 +12,8 @@ export type ArticleBody=z.infer<typeof articleBodySchema>&Pick<z.infer<typeof ar
 export const homeDraftSchema=blockSchema.pick({id:true,title:true,description:true}).strict();
 export type HomeDraft=z.infer<typeof homeDraftSchema>;
 export const contentActionSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('serviceRead')}).strict(),
+ z.object({action:z.literal('serviceSave'),revision,rows:configSchema.shape.services}).strict(),
  z.object({action:z.literal('scheduleRead')}).strict(),
  z.object({action:z.literal('scheduleSave'),revision,value:scheduleValueSchema}).strict(),
  z.object({action:z.literal('contentLunarRead')}).strict(),

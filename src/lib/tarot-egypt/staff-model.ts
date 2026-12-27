@@ -67,6 +67,7 @@ export function actorCanReadCustomerDirectory(actor:AdminActor|undefined){
 }
 
 export function actorCanContentAction(actor:AdminActor|undefined,action:string){
+ if(action==='serviceSave')return actorCanCapability(actor,'serviceRead')&&["serviceCreate","serviceTextEdit","servicePriceEdit","serviceDurationEdit","serviceMediaEdit","servicePublish","serviceDelete"].some(p=>actorCanCapability(actor,p));
  if(action==='scheduleSave')return actorCanCapability(actor,'scheduleRead')&&["scheduleIntervalEdit","scheduleHorizonEdit","scheduleWeekAdd","scheduleWeekEdit","scheduleWeekRemove","scheduleExceptionAdd","scheduleExceptionEdit","scheduleExceptionRemove"].some(p=>actorCanCapability(actor,p));
  if(action==='contentLunarSave')return actorCanCapability(actor,'contentLunarRead')&&['contentLunarCopyEdit','contentLunarMediaEdit','contentLunarVisibility'].some(p=>actorCanCapability(actor,p));
  return actorCanCapability(actor,action);

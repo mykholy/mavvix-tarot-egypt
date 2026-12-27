@@ -3,7 +3,7 @@ import {actorCanCapability,actorCanReadOrders,actorCanReadCustomerDirectory,type
 
 // The order here is also the default allowed landing page order. Never derive
 // authority from the URL or the visibility of a client-side navigation item.
-export const staffSections=['overview','analytics','orders','customers','bookings','schedule','products','categories','reviews','recovery','media','faq','promotions','zodiac','lunarZodiac','articles','homepage','brand','shipping','settings'] as const;
+export const staffSections=['overview','analytics','orders','customers','bookings','services','schedule','products','categories','reviews','recovery','media','faq','promotions','zodiac','lunarZodiac','articles','homepage','brand','shipping','settings'] as const;
 export type StaffSection=typeof staffSections[number];
 export type StaffSectionAccess=Record<StaffSection,boolean>;
 
@@ -15,6 +15,7 @@ export function staffSectionAccess(actor:AdminActor,features:FeatureFlags):Staff
   orders:features.orders&&actorCanReadOrders(actor),
   customers:features.customers&&features.orders&&actorCanReadCustomerDirectory(actor),
   bookings:features.bookings&&has('bookingRead'),
+  services:features.services&&has('serviceRead'),
   schedule:features.schedule&&has('scheduleRead'),
   products:features.products&&has('catalogProductRead'),
   categories:features.categories&&has('catalogCategoryRead'),

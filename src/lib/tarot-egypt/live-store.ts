@@ -251,6 +251,7 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='serviceRead'){if(!featureFlags().services)return {error:'featureDisabled'};const {revision,config}=read();return {revision,rows:config.services};}
  if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
@@ -261,6 +262,26 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='serviceSave'){
+   const flags=featureFlags();if(!flags.services)return {error:'featureDisabled'};
+   const before=config.services,after=a.rows,can=(p:string)=>actorCanCapability(actor,p);
+   const beforeById=new Map(before.map(row=>[row.id,row]));const nextIds=new Set(after.map(row=>row.id));
+   if(before.some(row=>!nextIds.has(row.id))&&!can('serviceDelete'))return {error:'forbidden'};
+   // Existing records retain their order. New drafts are appended just as in the owner editor.
+   if(!isDeepStrictEqual(after.map(row=>row.id),[...before.filter(row=>nextIds.has(row.id)).map(row=>row.id),...after.filter(row=>!beforeById.has(row.id)).map(row=>row.id)]))return {error:'forbidden'};
+   for(const row of after){
+    const old=beforeById.get(row.id);
+    if(!old&&!can('serviceCreate'))return {error:'forbidden'};
+    if(old&&(!isDeepStrictEqual(old.name,row.name)||!isDeepStrictEqual(old.description,row.description))&&!can('serviceTextEdit'))return {error:'forbidden'};
+    if(row.price!==(old?.price??null)&&!can('servicePriceEdit')||row.duration!==(old?.duration??60)&&!can('serviceDurationEdit')||row.visible!==(old?.visible??false)&&!can('servicePublish'))return {error:'forbidden'};
+    if(row.image!==(old?.image??null)){
+     if(!flags.media||!can('serviceMediaEdit'))return {error:'forbidden'};
+     if(row.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(row.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(row.image)))return {error:'invalid'};
+    }
+   }
+   config.services=after;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'services');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='scheduleSave'){
    if(!featureFlags().schedule)return {error:'featureDisabled'};
    const next=a.value,can=(key:string)=>actorCanCapability(actor,key);
