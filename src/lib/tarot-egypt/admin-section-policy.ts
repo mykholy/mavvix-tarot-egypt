@@ -1,9 +1,9 @@
 import type {FeatureFlags} from './feature-policy';
-import {actorCanCapability,actorCanReadOrders,type AdminActor} from './staff-model';
+import {actorCanCapability,actorCanReadOrders,actorCanReadCustomerDirectory,type AdminActor} from './staff-model';
 
 // The order here is also the default allowed landing page order. Never derive
 // authority from the URL or the visibility of a client-side navigation item.
-export const staffSections=['overview','analytics','orders','bookings','products','categories','reviews','recovery','media','faq','promotions','zodiac','articles','homepage','brand','shipping','settings'] as const;
+export const staffSections=['overview','analytics','orders','customers','bookings','products','categories','reviews','recovery','media','faq','promotions','zodiac','articles','homepage','brand','shipping','settings'] as const;
 export type StaffSection=typeof staffSections[number];
 export type StaffSectionAccess=Record<StaffSection,boolean>;
 
@@ -13,6 +13,7 @@ export function staffSectionAccess(actor:AdminActor,features:FeatureFlags):Staff
   overview:features.overview&&has('analyticsOverviewRead'),
   analytics:features.advancedAnalytics&&has('analyticsAdvancedRead'),
   orders:features.orders&&actorCanReadOrders(actor),
+  customers:features.customers&&features.orders&&actorCanReadCustomerDirectory(actor),
   bookings:features.bookings&&has('bookingRead'),
   products:features.products&&has('catalogProductRead'),
   categories:features.categories&&has('catalogCategoryRead'),
