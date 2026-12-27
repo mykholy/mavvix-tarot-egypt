@@ -3,11 +3,11 @@ import Link from 'next/link';
 import {ArrowUpRight} from 'lucide-react';
 import type {Campaign} from '@/lib/tarot-egypt/campaign-model';
 import type {Lang} from '@/lib/tarot-egypt/content';
-import type {LiveConfig,LiveProduct} from '@/lib/tarot-egypt/live-model';
+import type {LiveConfig} from '@/lib/tarot-egypt/live-model';
 import type {ReactNode} from 'react';
 import {Picture,btn,tx} from './LiveShared';
 import {WysiwygDocument} from './WysiwygDocument';
-export function CampaignPage({campaign:c,locale,base,config,renderProduct,preview=false}:{campaign:Campaign;locale:Lang;base:string;config:LiveConfig;renderProduct:(p:LiveProduct)=>ReactNode;preview?:boolean}){
+export function CampaignPage<P extends {id:string;visible:boolean}>({campaign:c,locale,base,config,renderProduct,preview=false}:{campaign:Campaign;locale:Lang;base:string;config:Pick<LiveConfig,'brand'>&{products:P[]};renderProduct:(p:P)=>ReactNode;preview?:boolean}){
  const t=(a:string,e:string)=>tx(locale,a,e),products=c.products.flatMap(id=>{const p=config.products.find(p=>p.id===id&&p.visible);return p?[p]:[]});
  const action=(target:string,label:string,className:string,customUrl?:string)=>preview?<span className={className}>{label}<ArrowUpRight size={18}/></span>:<Link href={ctaHref(base+'/'+target,customUrl)} className={className}>{label}<ArrowUpRight size={18}/></Link>;
  return <div className="overflow-hidden"><section className="relative isolate bg-[#160F24] text-white"><div className="max-w-7xl mx-auto grid lg:grid-cols-2 gap-8 lg:gap-12 items-center px-5 sm:px-10 py-12 lg:py-20"><div className="min-w-0 space-y-6"><p className="text-[#E4CA92] uppercase tracking-[.19em] text-xs">{config.brand[locale]}</p><h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl leading-tight break-words">{c.title[locale]}</h1><p className="text-[#E7DDEB] leading-8 text-base sm:text-lg whitespace-pre-line break-words">{c.description[locale]}</p>{action(c.cta.target,c.cta.label[locale],'inline-flex min-h-12 items-center gap-2 rounded-full bg-[#E4CA92] text-[#160F24] px-6 py-3 font-semibold',c.cta.customUrl)}</div><Picture id={c.hero} alt={c.title[locale]} eager className="aspect-[5/4] rounded-t-[64px] rounded-b-2xl lg:rounded-t-[100px] border border-[#806335]"/></div></section>

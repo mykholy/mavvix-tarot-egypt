@@ -36,7 +36,7 @@ import type {RecoveryItems} from '@/lib/tarot-egypt/recovery-model';
 // Route-specific experiences are split from the shared storefront entry; SSR remains enabled.
 const ProductExperience=dynamic(()=>import('./ProductExperience').then(m=>m.ProductExperience));
 const ProductRecommendations=dynamic(()=>import('./ProductExperience').then(m=>m.ProductRecommendations));
-const CampaignPage=dynamic(()=>import('./CampaignPage').then(m=>m.CampaignPage));
+const CampaignPage=dynamic(()=>import('./CampaignPage').then(m=>m.CampaignPage<LiveProduct>));
 const CustomerAccount=dynamic(()=>import('./CustomerAccount').then(m=>m.CustomerAccount));
 export function LiveStorefront({locale,initial,path,customerSignedIn=false,aiEnabled=false,campaignTracking=false,features}:{locale:Lang;initial:LiveConfig;path:string[];customerSignedIn?:boolean;aiEnabled?:boolean;campaignTracking?:boolean;features:FeatureFlags}){
  const t=(a:string,e:string)=>tx(locale,a,e),base='/'+locale,ar=locale==='ar',purchaseEnabled=ordersEnabled(features),appointmentEnabled=bookingsEnabled(features);

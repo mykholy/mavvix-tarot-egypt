@@ -18,7 +18,7 @@ export function RoleVisibilityPreview({locale,actor,features}:{locale:Lang;actor
  const visible=sections.filter(s=>s.visible),hidden=sections.filter(s=>s.supported&&s.enabled&&!s.visible);
  const disabled=sections.filter(s=>s.supported&&!s.enabled&&!s.visible);
  const ownerOnly=sections.filter(s=>!s.supported&&!s.visible);
- const standalone=ownerOnly.filter(s=>s.id!=='slides');
+ const standalone=ownerOnly;
  return <section data-testid="role-visibility-preview" className="rounded-xl border border-[#D8CCB9] bg-white p-4 space-y-3 min-w-0">
   <h3 className="font-semibold">{t('معاينة قائمة المشرف','Staff menu preview')}</h3>
   <p className="text-xs text-[#655B6B]">{t('كل الأقسام المعروفة تظهر هنا. اختر صلاحيات الوصول أدناه؛ تعطيل ميزة عامة مستقل عن الدور.','All registered sections are listed here. Choose access below; global feature settings are separate from roles.')}</p>
@@ -27,10 +27,7 @@ export function RoleVisibilityPreview({locale,actor,features}:{locale:Lang;actor
    <div><h4 className="flex gap-2 items-center text-sm font-semibold text-[#655B6B]"><EyeOff size={16}/>{t('غير مختارة للدور','Not selected for this role')} ({hidden.length})</h4><ul className="flex flex-wrap gap-1 mt-2">{hidden.map(s=><li key={s.id} className="rounded-md bg-[#F7F2E9] px-2 py-1 text-xs">{s.name}</li>)}</ul></div>
   </div>
   {disabled.length>0&&<div><h4 className="text-sm font-semibold text-amber-900">{t('ميزات معطلة على مستوى الموقع','Globally disabled features')} ({disabled.length})</h4><ul className="flex flex-wrap gap-1 mt-2">{disabled.map(s=><li key={s.id} className="rounded-md bg-amber-50 border border-amber-200 px-2 py-1 text-xs">{s.name}</li>)}</ul></div>}
-  <div className="rounded-lg border bg-[#F7F2E9] p-3 space-y-2">
-   <h4 className="text-sm font-semibold">{t('أقسام تظهر ضمن شاشة أخرى للمشرف','Sections grouped in another staff screen')}</h4>
-   <p className="text-xs">{t('السلايدر ضمن أقسام الموقع. اختر صلاحيات المحتوى من مصفوفة الصلاحيات.','Slider is grouped under Sections. Choose content capabilities in the matrix.')}</p>
-  </div>
+  <div className="rounded-lg border bg-[#F7F2E9] p-3 space-y-2"><h4 className="text-sm font-semibold">{t('حماية صلاحيات المالك','Owner security boundary')}</h4><p className="text-xs">{t('تعريف الأدوار وتعديل حدود الصلاحيات وحساب المالك محمية. تفويض إدارة المشرفين يقتصر على الحسابات التابعة.','Role definitions, permission boundaries and the owner account remain protected. Delegated staff management is limited to subordinate accounts.')}</p></div>
   <div><h4 className="text-sm font-semibold">{t('أقسام المالك غير القابلة للتفويض حالياً','Owner sections not yet delegable')} ({standalone.length})</h4><p className="text-xs text-[#655B6B] mt-1">{t('هذه الشاشات لا تملك واجهة مشرف وصلاحيات مستقلة مكتملة بعد؛ اختيار الدور لا يمنح الوصول إليها.','These screens do not yet have complete staff interfaces and scoped authorization; configuring a role cannot grant access.')}</p><ul className="flex flex-wrap gap-1 mt-2">{standalone.map(s=><li key={s.id} className="rounded-md bg-[#F4F1F7] border px-2 py-1 text-xs">{s.name}{!s.enabled?' · '+t('معطل','Disabled'):''}</li>)}</ul></div>
  </section>;
 }

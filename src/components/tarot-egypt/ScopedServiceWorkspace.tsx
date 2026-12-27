@@ -1,0 +1,23 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import type {Lang} from '@/lib/tarot-egypt/content';
+import type {LiveService} from '@/lib/tarot-egypt/live-model';
+import {actorCanContentAction,type AdminActor} from '@/lib/tarot-egypt/staff-model';
+import {ServiceEditor} from './ServiceEditor';
+import {AdminRemoveDialog} from './AdminRemoveDialog';
+import {AdminValidationProvider} from './AdminValidation';
+import type {FieldIssue} from '@/lib/tarot-egypt/field-validation';
+import {btn,call,errorText,RequestError,tx} from './LiveShared';
+type Snapshot={revision:number;rows:LiveService[]};
+export function ScopedServiceWorkspace({locale,actor,mediaEnabled,onDirtyChange}:{locale:Lang;actor:AdminActor;mediaEnabled:boolean;onDirtyChange?:(dirty:boolean)=>void}){
+ const t=(a:string,e:string)=>tx(locale,a,e),[data,setData]=useState<Snapshot|null>(null),[draft,setDraft]=useState<LiveService[]|null>(null),[editing,setEditing]=useState<string|null>(null),[pendingRemoval,setPendingRemoval]=useState<string|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[issues,setIssues]=useState<FieldIssue[]>([]),lock=useRef(false);
+ const dirty=!!data&&!!draft&&JSON.stringify(data.rows)!==JSON.stringify(draft),canSave=actorCanContentAction(actor,'serviceSave'),newIds=new Set(draft?.filter(row=>!data?.rows.some(old=>old.id===row.id)).map(row=>row.id)??[]);
+ async function load(){setBusy(true);setError('');setIssues([]);try{const next=await call<Snapshot>({action:'serviceRead'});setData(next);setDraft(next.rows)}catch(e){setData(null);setDraft(null);setError(errorText(locale,e))}finally{setBusy(false)}}
+ useEffect(()=>{void load()},[locale]);
+ useEffect(()=>{onDirtyChange?.(dirty);return()=>onDirtyChange?.(false)},[dirty,onDirtyChange]);
+ useEffect(()=>{if(!dirty)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard)},[dirty]);
+ async function save(){if(!data||!draft||!dirty||busy||lock.current||!canSave)return;lock.current=true;setBusy(true);setError('');setNotice('');setIssues([]);try{await call({action:'serviceSave',revision:data.revision,rows:draft});await load();setNotice(t('تم الحفظ','Saved'))}catch(e){setError(errorText(locale,e));if(e instanceof RequestError){const errors=e.issues.map(issue=>issue.path[0]==='rows'?{...issue,path:['config','services',...issue.path.slice(1)]}:issue.path[0]==='services'?{...issue,path:['config',...issue.path]}:issue);setIssues(errors);const issue=errors.find(i=>i.path[0]==='config'&&i.path[1]==='services'&&typeof i.path[2]==='number');if(issue)setEditing(draft[Number(issue.path[2])]?.id??null)}}finally{lock.current=false;setBusy(false)}}
+ const clear=(path:(string|number)[])=>setIssues(old=>old.filter(i=>!(i.path.length===path.length&&i.path.every((p,j)=>p===path[j]))));
+ const add=()=>{if(busy)return;const id=crypto.randomUUID();setDraft(rows=>rows?[...rows,{id,name:{ar:'',en:''},description:{ar:'',en:''},price:null,duration:60,image:null,visible:false}]:rows);setEditing(id);};
+ return <AdminValidationProvider locale={locale} issues={issues} clear={clear}><div className="space-y-4">{error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-900">{error}</p>}{notice&&<p role="status">{notice}</p>}{draft?<><ServiceEditor locale={locale} services={draft} editing={editing} onEdit={setEditing} busy={busy} actor={actor} mediaEnabled={mediaEnabled} newIds={newIds} onAdd={add} onChange={(id,part)=>{if(!lock.current)setDraft(rows=>rows?.map(row=>row.id===id?{...row,...part}:row)??null)}} onRemove={setPendingRemoval}/>{canSave&&<div className="sticky bottom-0 bg-white border rounded-xl p-3 flex gap-2"><button className={btn} disabled={busy||!dirty} onClick={()=>void save()}>{t('حفظ التعديلات','Save changes')}</button><button type="button" disabled={busy||!dirty} className="border rounded-xl px-3" onClick={()=>{if(data&&window.confirm(t('تجاهل التعديلات؟','Discard changes?'))){setDraft(data.rows);setEditing(null);setIssues([]);setError('');}}}>{t('إلغاء','Cancel')}</button></div>}</>:busy?<p role="status">{t('جارٍ التحميل','Loading')}</p>:<button className={btn} onClick={()=>void load()}>{t('إعادة المحاولة','Retry')}</button>}{pendingRemoval&&<AdminRemoveDialog locale={locale} onCancel={()=>setPendingRemoval(null)} onConfirm={()=>{if(busy)return;setDraft(rows=>rows?.filter(row=>row.id!==pendingRemoval)??null);if(editing===pendingRemoval)setEditing(null);setPendingRemoval(null)}}/>}</div></AdminValidationProvider>;
+}

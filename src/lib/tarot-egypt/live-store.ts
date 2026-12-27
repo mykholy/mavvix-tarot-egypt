@@ -8,20 +8,25 @@ import 'server-only';
 import {ensureAttributionTables,saveAttribution,attributionReport} from './attribution-store';
 import {ensureRefundTables,refundView,recordRefund} from './refund-store';
 import {ensureShipmentTables,shipmentEvents,recordShipment,shipmentBlocksCancellation} from './shipment-store';
+import {loyaltyValue} from './loyalty-model';
+import {growthStudioMetrics} from './growth-studio-model';
+import {staffSectionAccess,type StaffSection} from './admin-section-policy';
 import {ensureLoyaltyTables,reconcileLoyalty,loyaltySummary,loyaltyBalance} from './loyalty-store';
 import {ensureCustomerTables,customerActor,customerAccount} from './customer-account-store';
 import type {CustomerAccountAction} from './customer-account-model';
 import {richImages} from './rich-content';
 import {wysiwygImages,legacyToEditor} from './wysiwyg-model';
 import type {ScopedSettingsAction} from './scoped-settings-model';
-import {marketingImages} from './marketing-model';
-import {campaignImages} from './campaign-model';
+import {marketingImages,defaultMarketingBanner,defaultMarketingPopup} from './marketing-model';
+import {campaignImages,campaignDraft,campaignSectionDraft} from './campaign-model';
+import {campaignPreviewConfig} from './scoped-campaign-model';
 import {shippingFor} from './shipping-model';
 import {ensureRecoveryTables,recoveryAction,completeRecovery} from './recovery-store';
 import type {RecoveryAction} from './recovery-model';
 import {ensureMediaTables,organizeMedia,restoreReferencedMedia} from './media-store';
 import type {MediaAction,MediaListing} from './media-model';
 import {isDeepStrictEqual} from 'node:util';
+import {defaultAdPixels,pixelKeys} from './ad-pixel-settings';
 import {lunarSettings} from './lunar-zodiac';
 import {ensureReviewTables,reviewAction} from './review-store';
 import type {ReviewAction} from './review-model';
@@ -36,12 +41,14 @@ import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
 import {actorCanAction,actorCanBulkOrder,actorCanContentAction,actorCanReadCustomerDirectory,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
 import type {ScopedMarketingAction} from './scoped-marketing-model';
+import {eligibleSetProduct,projectSetProducts} from './product-set-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
+import {productCatalogMatches,productCatalogMetrics} from './product-catalog-view-model';
 import {validationIssues} from './field-validation';
 import {exportCatalogCsv} from './catalog-csv.mjs';
 import {featureFlags,effectivePublicConfig,disabledConfigChanged} from './feature-server';
-import {ordersEnabled,bookingsEnabled} from './feature-policy';
+import {ordersEnabled,bookingsEnabled,tabEnabled} from './feature-policy';
 import {planCatalogImport} from './catalog-import-plan.mjs';
 import {fillMissingProductSkus} from './product-identifiers';
 export const ADMIN_COOKIE='tarot_egypt_admin';
@@ -251,16 +258,175 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='serviceRead'){if(!featureFlags().services)return {error:'featureDisabled'};const {revision,config}=read();return {revision,rows:config.services};}
+ if(a.action==='growthRead'){const flags=featureFlags();if(!flags.growthStudio)return {error:'featureDisabled'};const access=staffSectionAccess(actor,flags),{config}=read();return {metrics:growthStudioMetrics(config,id=>tabEnabled(flags,id)&&(actor.role==='owner'||access[(id==='sections'?'homepage':id) as StaffSection]===true))};}
+ if(a.action==='loyaltyRead'){if(!featureFlags().loyalty)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:loyaltyValue(config.loyalty)};}
+ if(a.action==='adPixelRead'){if(!featureFlags().adPixels)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:config.adPixels??defaultAdPixels()};}
+ if(a.action==='productSetRead'){if(!featureFlags().productBundles)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:config.productSets??[],products:projectSetProducts(config.products,config.productSets??[])};}
+ if(a.action==='marketingDisplayRead'){if(!featureFlags().marketingDisplay)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:config.marketing??{}};}
+ if(a.action==='campaignRead'){if(!featureFlags().campaigns)return {error:'featureDisabled'};const {revision,config}=read();return {revision,campaigns:config.campaigns??[],preview:campaignPreviewConfig(config)};}
+ if(a.action==='contentSlideRead'){if(!featureFlags().slides)return {error:'featureDisabled'};const {revision,config}=read(),advanced=actorCanCapability(actor,'contentSlideAdvancedRead');return {revision,value:{slides:config.slides.map(s=>advanced?s:{...s,cta:{ar:'تصفح المتجر',en:'Explore shop'},route:'shop',customUrl:undefined}),autoplay:advanced?config.autoplay:false}};}
+ if('kind'in a&&a.kind==='slide'&&a.action.startsWith('contentHome')){if(!featureFlags().slides||a.action==='contentHomeMediaEdit'&&!featureFlags().media)return {error:'featureDisabled'};if(!actorCanCapability(actor,a.action.replace('contentHome','contentSlide')))return {error:'forbidden'};}
  if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
  if(a.action==='contentArticleBodyRead'){const {revision,config}=read();const row=config.articles?.find(x=>x.id===a.id);if(!row)return {error:'notFound'};return {revision,body:{body:row.body,wysiwygBody:row.wysiwygBody,richBody:row.richBody}};}
- if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...config.slides.map(({id,title,description,visible,image})=>({id,title,description,visible,image,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible,image})=>({id,title,description,visible,image:image??null,kind:'section' as const}))]};}
+ if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...(featureFlags().slides&&actorCanCapability(actor,'contentSlideRead')?config.slides:[]).map(({id,title,description,visible,image})=>({id,title,description,visible,image,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible,image})=>({id,title,description,visible,image:image??null,kind:'section' as const}))]};}
  if(a.action==='contentZodiacRead'){const {revision,config}=read();return {revision,rows:(config.zodiac??[]).map(({id,name,period,description,stone})=>({id,name,period,description,stone}))};}
  if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='serviceSave'){
+   const flags=featureFlags();if(!flags.services)return {error:'featureDisabled'};
+   const before=config.services,after=a.rows,can=(p:string)=>actorCanCapability(actor,p);
+   const beforeById=new Map(before.map(row=>[row.id,row]));const nextIds=new Set(after.map(row=>row.id));
+   if(before.some(row=>!nextIds.has(row.id))&&!can('serviceDelete'))return {error:'forbidden'};
+   // Existing records retain their order. New drafts are appended just as in the owner editor.
+   if(!isDeepStrictEqual(after.map(row=>row.id),[...before.filter(row=>nextIds.has(row.id)).map(row=>row.id),...after.filter(row=>!beforeById.has(row.id)).map(row=>row.id)]))return {error:'forbidden'};
+   for(const row of after){
+    const old=beforeById.get(row.id);
+    if(!old&&!can('serviceCreate'))return {error:'forbidden'};
+    if(old&&(!isDeepStrictEqual(old.name,row.name)||!isDeepStrictEqual(old.description,row.description))&&!can('serviceTextEdit'))return {error:'forbidden'};
+    if(row.price!==(old?.price??null)&&!can('servicePriceEdit')||row.duration!==(old?.duration??60)&&!can('serviceDurationEdit')||row.visible!==(old?.visible??false)&&!can('servicePublish'))return {error:'forbidden'};
+    if(row.image!==(old?.image??null)){
+     if(!flags.media||!can('serviceMediaEdit'))return {error:'forbidden'};
+     if(row.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(row.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(row.image)))return {error:'invalid'};
+    }
+   }
+   config.services=after;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'services');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  if(a.action==='loyaltySave'){
+   if(!featureFlags().loyalty)return {error:'featureDisabled'};
+   const before=loyaltyValue(config.loyalty),after=a.value,can=(p:string)=>actorCanCapability(actor,p);
+   if(before.enabled!==after.enabled&&!can('loyaltyEarningToggle')||before.spendPerPoint!==after.spendPerPoint&&!can('loyaltySpendEdit')||before.redemption.enabled!==after.redemption.enabled&&!can('loyaltyRedemptionToggle')||before.redemption.valuePerPoint!==after.redemption.valuePerPoint&&!can('loyaltyPointValueEdit')||before.redemption.maxPercent!==after.redemption.maxPercent&&!can('loyaltyMaxDiscountEdit'))return {error:'forbidden'};
+   if(isDeepStrictEqual(before,after))return {ok:true,revision:current.revision};
+   config.loyalty={...after,...(!config.loyalty?.redemption&&isDeepStrictEqual(before.redemption,after.redemption)?{redemption:undefined}:{})};
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'loyalty');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  if(a.action==='adPixelSave'){
+   const flags=featureFlags();if(!flags.adPixels)return {error:'featureDisabled'};
+   const before=config.adPixels??defaultAdPixels(),after=a.value,can=(p:string)=>actorCanCapability(actor,p);
+   const copyChanged=!isDeepStrictEqual([before.heading,before.description,before.cta],[after.heading,after.description,after.cta]);
+   const mediaChanged=(before.image??null)!==(after.image??null);
+   if(before.enabled!==after.enabled&&!can('adPixelPublish')||copyChanged&&!can('adPixelCopyEdit')||mediaChanged&&(!flags.media||!can('adPixelMediaEdit')))return {error:'forbidden'};
+   if(mediaChanged&&after.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(after.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(after.image)))return {error:'invalid'};
+   for(const key of pixelKeys){
+    const old=before[key],next=after[key],prefix='adPixel'+({meta:'Meta',tiktok:'Tiktok',snap:'Snap'}[key]);
+    const idChanged=old.id!==next.id;
+    if(idChanged&&!can(prefix+'Id'))return {error:'forbidden'};
+    const reset=copyChanged||mediaChanged||idChanged;
+    if(reset){if(next.approved||next.enabled)return {error:'forbidden'};}
+    else {
+     if(old.approved!==next.approved&&!can(prefix+'Approval'))return {error:'forbidden'};
+     const safetyDisable=old.approved&&!next.approved&&!next.enabled;
+     if(old.enabled!==next.enabled&&!safetyDisable&&!can(prefix+'Enable'))return {error:'forbidden'};
+    }
+   }
+   config.adPixels=after;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'adPixels');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  if(a.action==='productSetSave'){
+   if(!featureFlags().productBundles)return {error:'featureDisabled'};
+   const before=config.productSets??[],after=a.value,can=(key:string)=>actorCanCapability(actor,key);
+   const eligible=config.products.filter(eligibleSetProduct).map(p=>p.id),beforeIds=new Set(before.map(s=>s.id)),afterIds=new Set(after.map(s=>s.id));
+   if(before.some(s=>!afterIds.has(s.id))&&!can('productSetDelete'))return {error:'forbidden'};
+   if(!isDeepStrictEqual(before.filter(s=>afterIds.has(s.id)).map(s=>s.id),after.filter(s=>beforeIds.has(s.id)).map(s=>s.id)))return {error:'forbidden'};
+   for(const next of after){
+    const existing=before.find(s=>s.id===next.id);
+    if(!existing&&(!can('productSetCreate')||eligible.length<2))return {error:'forbidden'};
+    const old=existing??{title:{ar:'مجموعة جديدة',en:'New set'},description:{ar:'',en:''},active:false,products:eligible.slice(0,2)};
+    if(!isDeepStrictEqual([old.title,old.description],[next.title,next.description])&&!can('productSetCopyEdit'))return {error:'forbidden'};
+    if(old.active!==next.active&&!can('productSetPublish'))return {error:'forbidden'};
+    const added=next.products.filter(id=>!old.products.includes(id)),removed=old.products.filter(id=>!next.products.includes(id));
+    if(added.length&&!can('productSetItemAdd')||removed.length&&!can('productSetItemRemove'))return {error:'forbidden'};
+    if(added.some(id=>!eligible.includes(id)))return {error:'invalid'};
+    if(!isDeepStrictEqual(old.products.filter(id=>next.products.includes(id)),next.products.filter(id=>old.products.includes(id))))return {error:'forbidden'};
+   }
+   config.productSets=after;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'productSets');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  if(a.action==='marketingDisplaySave'){
+   const flags=featureFlags();if(!flags.marketingDisplay)return {error:'featureDisabled'};
+   const before=config.marketing??{},after=a.value,can=(p:string)=>actorCanCapability(actor,'marketingDisplay'+p);
+   const different=(a:unknown,b:unknown)=>!isDeepStrictEqual(a,b);
+   if(!before.banner&&after.banner&&!can('BannerConfigure')||before.banner&&!after.banner&&!can('BannerRemove')||!before.popup&&after.popup&&!can('PopupConfigure')||before.popup&&!after.popup&&!can('PopupRemove'))return {error:'forbidden'};
+   if(after.banner){
+    const b=after.banner,old=before.banner??defaultMarketingBanner(b.version);
+    if(different(old.enabled,b.enabled)&&!can('BannerEnable')||different(old.message,b.message)&&!can('BannerCopy')||different(old.style,b.style)&&!can('BannerStyle')||different(old.dismissible,b.dismissible)&&!can('BannerDismiss')||different(old.motion,b.motion)&&!can('BannerMotion')||different(old.cta,b.cta)&&!can('BannerCta')||different(old.schedule,b.schedule)&&!can('BannerSchedule')||different(old.version,b.version)&&!can('BannerReset'))return {error:'forbidden'};
+   }
+   if(after.popup){
+    const p=after.popup,old=before.popup??defaultMarketingPopup(p.version);
+    if(different(old.enabled,p.enabled)&&!can('PopupEnable')||different([old.title,old.body],[p.title,p.body])&&!can('PopupCopy')||different(old.cta,p.cta)&&!can('PopupCta')||different(old.schedule,p.schedule)&&!can('PopupSchedule')||different(old.delaySeconds,p.delaySeconds)&&!can('PopupDelay')||different(old.frequency,p.frequency)&&!can('PopupFrequency')||different(old.pages,p.pages)&&!can('PopupPages')||different(old.version,p.version)&&!can('PopupReset'))return {error:'forbidden'};
+    if(p.image!==old.image){if(!flags.media||!can('PopupMedia'))return {error:'forbidden'};if(p.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(p.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(p.image)))return {error:'invalid'};}
+   }
+   config.marketing=after;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'marketing-display');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  if(a.action==='campaignSave'){
+   const flags=featureFlags();if(!flags.campaigns)return {error:'featureDisabled'};
+   const before=config.campaigns??[],items=a.items,can=(p:string)=>actorCanCapability(actor,p),same=isDeepStrictEqual;
+   const originals=items.flatMap(i=>i.originalId?[i.originalId]:[]);
+   if(originals.some(id=>!before.some(c=>c.id===id)))return {error:'notFound'};
+   if(before.some(c=>!originals.includes(c.id))&&!can('campaignDelete'))return {error:'forbidden'};
+   // New pages are inserted at the front; the builder offers no page-level reorder.
+   if(!same(before.filter(c=>originals.includes(c.id)).map(c=>c.id),originals)||items.some((x,i)=>!x.originalId&&items.slice(0,i).some(y=>!!y.originalId)))return {error:'forbidden'};
+   const media=(oldIds:(string|null)[],newIds:(string|null)[],permission:string)=>{
+    if(same(oldIds,newIds))return null;
+    if(!flags.media||!can(permission))return 'forbidden';
+    if(newIds.some(id=>id&&!oldIds.includes(id)&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(id))))return 'invalid';
+    return null;
+   };
+   for(const item of items){
+    const c=item.campaign,old=item.originalId?before.find(x=>x.id===item.originalId)!:campaignDraft(c.id);
+    if(!item.originalId&&!can('campaignCreate'))return {error:'forbidden'};
+    if(c.id!==old.id&&!can('campaignSlugEdit')||!same([old.title,old.description],[c.title,c.description])&&!can('campaignCopyEdit')||!same([old.seoTitle,old.seoDescription],[c.seoTitle,c.seoDescription])&&!can('campaignSeoEdit')||!same(old.cta,c.cta)&&!can('campaignCtaEdit')||old.published!==c.published&&!can('campaignPublish')||old.indexable!==c.indexable&&!can('campaignIndexEdit'))return {error:'forbidden'};
+    const heroError=media([old.hero],[c.hero],'campaignHeroEdit');if(heroError)return {error:heroError};
+    if(!same(old.products,c.products)){if(!flags.products||!can('campaignProductsEdit'))return {error:'forbidden'};if(c.products.some(id=>!old.products.includes(id)&&!config.products.some(p=>p.id===id&&p.visible)))return {error:'invalid'};}
+    const oldSections=old.sections,newSections=c.sections;
+    if(oldSections.some(s=>!newSections.some(x=>x.id===s.id))&&!can('campaignSectionRemove'))return {error:'forbidden'};
+    const surviving=oldSections.filter(s=>newSections.some(x=>x.id===s.id)).map(s=>s.id);
+    if((!same(surviving,newSections.filter(s=>surviving.includes(s.id)).map(s=>s.id))||newSections.some((s,i)=>!surviving.includes(s.id)&&newSections.slice(i+1).some(x=>surviving.includes(x.id))))&&!can('campaignSectionReorder'))return {error:'forbidden'};
+    for(const section of newSections){
+     const previous=oldSections.find(s=>s.id===section.id);
+     if(!previous&&!can('campaignSectionAdd'))return {error:'forbidden'};
+     const prior=previous??campaignSectionDraft(section.id);
+     if(!same([prior.title,prior.body],[section.title,section.body])&&!can('campaignSectionCopyEdit')||prior.layout!==section.layout&&!can('campaignSectionLayoutEdit')||!same(prior.cta,section.cta)&&!can('campaignSectionCtaEdit')||!same(prior.content,section.content)&&!can('campaignSectionRichEdit'))return {error:'forbidden'};
+     const imageError=media([prior.image],[section.image],'campaignSectionImageEdit');if(imageError)return {error:imageError};
+     for(const lang of ['ar','en'] as const){const singleLanguageImages=(content:typeof section.content)=>content?wysiwygImages({ar:content[lang],en:[]}):[];const inlineError=media(singleLanguageImages(prior.content),singleLanguageImages(section.content),'campaignSectionInlineMediaEdit');if(inlineError)return {error:inlineError};}
+    }
+   }
+   const next=items.map(i=>i.campaign);if(same(before,next))return {ok:true,revision:current.revision};
+   config.campaigns=next;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'campaigns');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
+  if(a.action==='contentSlideSave'){
+   const flags=featureFlags();if(!flags.slides)return {error:'featureDisabled'};
+   const can=(p:string)=>actorCanCapability(actor,p),advanced=can('contentSlideAdvancedRead'),before=config.slides,after=a.value.slides;
+   const beforeIds=new Set(before.map(s=>s.id)),afterIds=new Set(after.map(s=>s.id));
+   if(before.some(s=>!afterIds.has(s.id)&&(!can('contentSlideDelete')||s.visible&&!can('contentSlidePublish'))))return {error:'forbidden'};
+   if(a.value.autoplay!==(advanced?config.autoplay:false)&&!can('contentSlideAutoplayEdit'))return {error:'forbidden'};
+   const expected=[...before.filter(s=>afterIds.has(s.id)).map(s=>s.id),...after.filter(s=>!beforeIds.has(s.id)).map(s=>s.id)];
+   if(!isDeepStrictEqual(expected,after.map(s=>s.id))&&!can('contentSlideReorder'))return {error:'forbidden'};
+   const defaults={cta:{ar:'تصفح المتجر',en:'Explore shop'},route:'shop' as const,customUrl:undefined,art:'hero-01' as const,visible:false,image:null};
+   const copy=(s:typeof before[number])=>[s.title,s.description];
+   const links=(s:Pick<typeof before[number],'cta'|'route'|'customUrl'>)=>[s.cta,s.route,s.customUrl];
+   for(const next of after){
+    const old=before.find(s=>s.id===next.id);
+    if(!old&&!can('contentSlideCreate'))return {error:'forbidden'};
+    if(old&&!isDeepStrictEqual(copy(old),copy(next))&&!can('contentSlideTextEdit'))return {error:'forbidden'};
+    if(!isDeepStrictEqual(links(advanced?old??defaults:defaults),links(next))&&!can('contentSlideCtaEdit'))return {error:'forbidden'};
+    if(next.art!==(old??defaults).art)return {error:'forbidden'};
+    if(next.visible!==(old??defaults).visible&&!can('contentSlidePublish'))return {error:'forbidden'};
+    if(next.image!==(old??defaults).image){if(!flags.media||!can('contentSlideMediaEdit'))return {error:'forbidden'};if(next.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(next.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(next.image)))return {error:'invalid'};}
+   }
+   config.slides=after.map(s=>{const old=before.find(row=>row.id===s.id)??defaults;return advanced?s:{...s,cta:old.cta,route:old.route,customUrl:old.customUrl};});
+   if(advanced)config.autoplay=a.value.autoplay;
+   const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'slides');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='scheduleSave'){
    if(!featureFlags().schedule)return {error:'featureDisabled'};
    const next=a.value,can=(key:string)=>actorCanCapability(actor,key);
@@ -477,11 +643,15 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    return {revision,canApply,token:csvPreviewToken(revision,a.csv,a.mode),ok:plan.ok&&!!checked?.success,errors:errors.slice(0,100),errorCount:errors.length,changes:plan.changes.slice(0,100),changeCount:plan.changes.length};
   }catch{return {error:'invalidCsv'};}
  }
+ if(a.action==='catalogProductRead'&&(a.pageSize!==undefined||a.category!==undefined||a.filter!==undefined)){
+  const {revision,config}=read(),size=a.pageSize??25,rows=config.products.filter(p=>productCatalogMatches(p,a.query??'',a.category??'',a.filter??'all')),total=rows.length,pages=Math.max(1,Math.ceil(total/size)),page=Math.min(a.page??1,pages);
+  return {revision,rows:rows.slice((page-1)*size,page*size),total,pages,page,metrics:productCatalogMetrics(config.products),categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible})),...(actorCanCapability(actor,'catalogProductRecommendationsEdit')?{recommendations:config.products.map(({id,name,visible})=>({id,name,visible}))}:{})};
+ }
  if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
   const {revision,config}=read(),q=(a.query??'').toLowerCase();
   const matches=(values:string[])=>!q||values.some(v=>v.toLowerCase().includes(q));const rows=a.action==='catalogProductRead'?config.products.filter(p=>matches([p.id,p.name.ar,p.name.en,...(p.sku?[p.sku]:[]),...(p.variations?.items.map(v=>v.sku)??[])])):config.categories.filter(c=>matches([c.id,c.name.ar,c.name.en]));
   const total=rows.length,pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
-  return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible})),...(actorCanCapability(actor,'catalogProductRecommendationsEdit')?{recommendations:config.products.map(({id,name,visible})=>({id,name,visible}))}:{})}:{categoryOrder:config.categories.map(c=>c.id)})};
+  return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible})),...(actorCanCapability(actor,'catalogProductRecommendationsEdit')?{recommendations:config.products.map(({id,name,visible})=>({id,name,visible}))}:{})}:{categoryOrder:config.categories.map(c=>c.id),...(featureFlags().products&&actorCanCapability(actor,'catalogProductRead')?{productMetrics:{published:config.products.filter(p=>p.visible).length,counts:Object.fromEntries(config.categories.map(c=>[c.id,config.products.filter(p=>p.category===c.id).length]))}}:{})})};
  }
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
@@ -694,3 +864,4 @@ export function storePaymentProof(reference:string,phone:string,bytes:Uint8Array
  d.prepare('UPDATE tarot_requests SET payload=?,updated_at=? WHERE reference=?').run(JSON.stringify({...order.payload,proofSubmitted:true,proofUpdatedAt:now}),now,reference);return true;
 });}
 export function readPaymentProof(reference:string){if(!/^TE-O-[A-F0-9]{16}$/.test(reference))return null;const row=db().prepare('SELECT bytes FROM tarot_payment_proofs WHERE reference=?').get(reference);return row?.bytes instanceof Uint8Array?row.bytes:null;}
+

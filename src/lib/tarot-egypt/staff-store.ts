@@ -2,8 +2,8 @@ import 'server-only';
 import {bookingFilterSql,type BookingFilters} from './booking-filters';
 import type {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
-import {ensureCustomRoleTables,readAssignedRole,manageCustomRoles,validateSelectedRole} from './custom-role-store';
-import {actorCanCapability,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,staffPermissionSchema,validPermissions,type AdminActor,type StaffAccount,type StaffAction,type StaffRole,type StaffPermission} from './staff-model';
+import {ensureCustomRoleTables,readAssignedRole,manageCustomRoles,validateSelectedRole,listCustomRoles,delegatedCredential,needsCredentialHandoff} from './custom-role-store';
+import {actorCanStaffAction,canManageStaffAccount,canDelegateStaffRole,actorCanCapability,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,staffPermissionSchema,validPermissions,type AdminActor,type StaffAccount,type StaffAction,type StaffRole,type StaffPermission} from './staff-model';
 import type {LiveRecord,OrderStatus} from './live-model';
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
 const passwordHash=(password:string,salt:string)=>scryptSync(password,Buffer.from(salt,'hex'),64).toString('hex');
@@ -39,7 +39,23 @@ export function staffBookings(d:DatabaseSync,actor:AdminActor,page=1,query='',fi
 export function staffAdmin(d:DatabaseSync,a:StaffAction,actor:AdminActor,ownerEmail:string){
  if(a.action==='staffRead')return staffOrders(d,actor,a.page,a.query);
  if(a.action==='staffBookingRead')return staffBookings(d,actor,a.page,a.query,a);
- if(actor.role!=='owner')return {error:'forbidden'};
+ if(!actorCanStaffAction(actor,a))return {error:'forbidden'};
+ if(actor.role!=='owner'){
+  const accounts=d.prepare('SELECT id,email,name,role,active,created_at,updated_at FROM tarot_staff WHERE email!=? ORDER BY created_at DESC').all(ownerEmail).map(row=>account(d,row)).filter(target=>canManageStaffAccount(actor,target));
+  const roles=listCustomRoles(d).filter(role=>canDelegateStaffRole(actor,role));
+  if(a.action==='staffList')return {accounts};
+  if(a.action==='staffRoleList')return {roles};
+  if(a.action==='staffAudit'){const ids=new Set([actor.id,...accounts.map(target=>target.id)]);return {events:d.prepare('SELECT id,actor_id,action,target,at FROM tarot_admin_audit ORDER BY id DESC LIMIT 100').all().filter(x=>ids.has(String(x.actor_id))&&ids.has(String(x.target))&&['staffCreate','staffRoleAssign','staffUpdate','staffPermissions'].includes(String(x.action))).map(x=>({id:Number(x.id),actorId:String(x.actor_id),action:String(x.action),target:String(x.target),at:String(x.at)}))};}
+  if(a.action==='staffCreate'){if(!roles.some(r=>r.id===a.customRoleId))return {error:'forbidden'};}
+  else if(a.action==='staffUpdate'){if(!accounts.some(target=>target.id===a.id))return {error:'forbidden'};}
+  else if(a.action==='staffRoleAssign'){
+   if(!accounts.some(target=>target.id===a.staffId)||!roles.some(r=>r.id===a.roleId))return {error:'forbidden'};
+   const error=validateSelectedRole(d,a.roleId!,a.expectedRole);if(error)return {error};
+   if(needsCredentialHandoff(d,a.staffId,a.roleId!))return {error:'credentialHandoffRequired'};
+   d.prepare('UPDATE tarot_staff_custom_assignments SET role_id=? WHERE staff_id=?').run(a.roleId!,a.staffId);
+   d.prepare('DELETE FROM tarot_staff_sessions WHERE staff_id=?').run(a.staffId);recordAudit(d,actor,a.action,a.staffId);return {ok:true};
+  }else return {error:'forbidden'};
+ }
  if(a.action==='staffRoleList'||a.action==='staffRoleCreate'||a.action==='staffRoleUpdate'||a.action==='staffRoleDelete'||a.action==='staffRoleAssign')return manageCustomRoles(d,a,actor,(action,target)=>recordAudit(d,actor,action,target));
  if(a.action==='staffList')return {accounts:d.prepare('SELECT id,email,name,role,active,created_at,updated_at FROM tarot_staff ORDER BY created_at DESC').all().map(row=>account(d,row))};
  if(a.action==='staffAudit')return {events:d.prepare('SELECT id,actor_id,action,target,at FROM tarot_admin_audit ORDER BY id DESC LIMIT 100').all().map(x=>({id:Number(x.id),actorId:String(x.actor_id),action:String(x.action),target:String(x.target),at:String(x.at)}))};
@@ -51,7 +67,7 @@ export function staffAdmin(d:DatabaseSync,a:StaffAction,actor:AdminActor,ownerEm
   if(a.customRoleId){const error=validateSelectedRole(d,a.customRoleId,a.expectedRole);if(error)return {error};}
   if(a.email===ownerEmail||d.prepare('SELECT 1 FROM tarot_staff WHERE email=?').get(a.email))return {error:'duplicateAccount'};
   if(Number(d.prepare('SELECT count(*) AS n FROM tarot_staff').get()?.n)>=100)return {error:'staffLimit'};
-  const id=randomUUID(),salt=randomBytes(16).toString('hex');d.prepare('INSERT INTO tarot_staff VALUES(?,?,?,?,?,?,?,?,?)').run(id,a.email,a.name,a.role,1,salt,passwordHash(a.password,salt),now,now);if(a.permissions!==undefined)d.prepare('INSERT INTO tarot_staff_permissions VALUES(?,?)').run(id,JSON.stringify(a.permissions));recordAudit(d,actor,'staffCreate',id);if(a.customRoleId){d.prepare('INSERT INTO tarot_staff_custom_assignments VALUES(?,?)').run(id,a.customRoleId);recordAudit(d,actor,'staffRoleAssign',id);}return {ok:true,id};
+  const id=randomUUID(),salt=randomBytes(16).toString('hex');d.prepare('INSERT INTO tarot_staff VALUES(?,?,?,?,?,?,?,?,?)').run(id,a.email,a.name,a.role,1,salt,passwordHash(a.password,salt),now,now);if(a.permissions!==undefined)d.prepare('INSERT INTO tarot_staff_permissions VALUES(?,?)').run(id,JSON.stringify(a.permissions));delegatedCredential(d,id,actor.role!=='owner');recordAudit(d,actor,'staffCreate',id);if(a.customRoleId){d.prepare('INSERT INTO tarot_staff_custom_assignments VALUES(?,?)').run(id,a.customRoleId);recordAudit(d,actor,'staffRoleAssign',id);}return {ok:true,id};
  }
  const row=d.prepare('SELECT * FROM tarot_staff WHERE id=?').get(a.id);if(!row)return {error:'notFound'};
  if(a.name===undefined&&a.role===undefined&&a.active===undefined&&a.password===undefined&&a.permissions===undefined)return {error:'invalid'};
@@ -64,6 +80,7 @@ export function staffAdmin(d:DatabaseSync,a:StaffAction,actor:AdminActor,ownerEm
  if(a.permissions!==undefined||a.role!==undefined&&a.role!==row.role){if(nextPermissions===null)d.prepare('DELETE FROM tarot_staff_permissions WHERE staff_id=?').run(a.id);else d.prepare('INSERT INTO tarot_staff_permissions VALUES(?,?) ON CONFLICT(staff_id) DO UPDATE SET permissions=excluded.permissions').run(a.id,JSON.stringify(nextPermissions));}
  const salt=a.password?randomBytes(16).toString('hex'):String(row.salt),hashed=a.password?passwordHash(a.password,salt):String(row.password_hash);
  d.prepare('UPDATE tarot_staff SET name=?,role=?,active=?,salt=?,password_hash=?,updated_at=? WHERE id=?').run(a.name??String(row.name),a.role??String(row.role),a.active===undefined?Number(row.active):Number(a.active),salt,hashed,now,a.id);
+ if(a.password!==undefined)delegatedCredential(d,a.id,actor.role!=='owner');
  if(a.password!==undefined||a.active!==undefined||a.role!==undefined||a.permissions!==undefined)d.prepare('DELETE FROM tarot_staff_sessions WHERE staff_id=?').run(a.id);
  recordAudit(d,actor,a.permissions!==undefined?'staffPermissions':'staffUpdate',a.id);return {ok:true};
 }

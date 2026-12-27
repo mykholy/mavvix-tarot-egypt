@@ -52,15 +52,23 @@ export function actionFeature(action:unknown):FeatureKey|undefined{
  if(action.startsWith('catalogCategory'))return 'categories';
  if(action.startsWith('media'))return 'media';
  if(action.startsWith('review'))return 'reviews';
+ if(action==='growthRead')return 'growthStudio';
+ if(action==='loyaltyRead'||action==='loyaltySave')return 'loyalty';
+ if(action==='campaignRead'||action==='campaignSave')return 'campaigns';
  if(action.startsWith('contentFaq'))return 'faq';
+ if(action==='serviceRead'||action==='serviceSave')return 'services';
  if(action==='scheduleRead'||action==='scheduleSave')return 'schedule';
+ if(action.startsWith('adPixel'))return 'adPixels';
  if(action.startsWith('contentLunar'))return 'lunarZodiac';
  if(action.startsWith('contentZodiac'))return 'zodiac';
  if(action.startsWith('contentArticle'))return 'articles';
+ if(action.startsWith('productSet'))return 'productBundles';
+ if(action.startsWith('contentSlide'))return 'slides';
  if(action.startsWith('contentHome'))return 'sections';
  if(action.startsWith('settingsBrand')||action.startsWith('settingsNavigation'))return 'brand';
  if(action.startsWith('settingsShipping'))return 'shipping';
  if(action.startsWith('settingsContact'))return 'settings';
+ if(action.startsWith('marketingDisplay'))return 'marketingDisplay';
  if(action.startsWith('marketingPromotion'))return 'promotions';
 }
 export function statusFeature(reference:unknown):FeatureKey|undefined{return typeof reference==='string'?reference.startsWith('TE-B-')?'bookings':reference.startsWith('TE-O-')?'orders':undefined:undefined;}
@@ -76,3 +84,4 @@ export function publicPathEnabled(flags:FeatureFlags,path:string){
 // Pause new business if the management workflow needed to fulfill it is disabled.
 export const ordersEnabled=(flags:FeatureFlags)=>flags.orders&&flags.products;
 export const bookingsEnabled=(flags:FeatureFlags)=>flags.bookings&&flags.services&&flags.schedule;
+

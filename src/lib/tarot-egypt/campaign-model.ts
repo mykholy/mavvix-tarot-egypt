@@ -13,3 +13,7 @@ export const campaignsSchema=z.array(campaignSchema).max(30).refine(a=>new Set(a
 export type Campaign=z.infer<typeof campaignSchema>;
 export type CampaignSection=Campaign['sections'][number];
 export const campaignImages=(c:Campaign)=>[c.hero,...c.sections.flatMap(s=>[s.image,...wysiwygImages(s.content)])];
+
+export const campaignDefaultCta=()=>({label:{ar:'اكتشفي المزيد',en:'Discover more'},target:'shop' as const});
+export function campaignDraft(id:string):Campaign{return {id,title:{ar:'حملة جديدة',en:'New campaign'},description:{ar:'',en:''},seoTitle:{ar:'حملة جديدة',en:'New campaign'},seoDescription:{ar:'',en:''},hero:null,cta:campaignDefaultCta(),sections:[],products:[],published:false,indexable:false};}
+export function campaignSectionDraft(id:string):CampaignSection{return {id,title:{ar:'قسم جديد',en:'New section'},body:{ar:'',en:''},image:null,layout:'text',cta:null};}
