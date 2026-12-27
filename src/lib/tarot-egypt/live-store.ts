@@ -33,7 +33,7 @@ import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cair
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
-import {actorCanAction,actorCanBulkOrder,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
+import {actorCanAction,actorCanBulkOrder,actorCanReadCustomerDirectory,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
 import type {ScopedMarketingAction} from './scoped-marketing-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
@@ -551,7 +551,11 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
    return {updated:a.references.length};
   });
  }
- if(a.action==='ownerCustomerList'){if(actor?.role!=='owner')return {error:'forbidden'};return customerDirectory(db(),a);}
+ if(a.action==='ownerCustomerList'||a.action==='staffCustomerList'){
+  if(a.action==='ownerCustomerList'?actor?.role!=='owner':!actorCanReadCustomerDirectory(actor))return {error:'forbidden'};
+  const flags=featureFlags();if(!flags.customers||(a.action==='staffCustomerList'&&!flags.orders))return {error:'featureDisabled'};
+  return customerDirectory(db(),a);
+ }
  if(a.action==='staffOrderRead'){
   if(!actor||!actorCanReadOrders(actor)||!featureFlags().orders)return {error:'forbidden'};
   const result=readOwnerOrder(db(),a.reference);if('error'in result)return result;

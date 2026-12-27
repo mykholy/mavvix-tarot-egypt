@@ -7,9 +7,9 @@ import type {CustomerDirectoryInput,CustomerDirectoryResult,CustomerDirectoryRow
 import {call,cash,tx,errorText,field,btn} from './LiveShared';
 const initial:Omit<CustomerDirectoryInput,'action'>={query:'',page:1,size:25,sort:'recent'};
 const secondary='inline-flex items-center justify-center gap-2 rounded-xl border bg-white px-3 min-h-11 text-sm hover:bg-[#F7F2E9] disabled:opacity-50 motion-safe:transition-colors';
-export function CustomerDirectory({locale,onOpenOrder}:{locale:Lang;onOpenOrder:(reference:string)=>void}){
+export function CustomerDirectory({locale,onOpenOrder,staff=false}:{locale:Lang;onOpenOrder:(reference:string)=>void;staff?:boolean}){
  const t=(a:string,e:string)=>tx(locale,a,e),[filters,setFilters]=useState(initial),[search,setSearch]=useState(''),[data,setData]=useState<CustomerDirectoryResult|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[refresh,setRefresh]=useState(0),generation=useRef(0);
- useEffect(()=>{const id=++generation.current;setBusy(true);setError('');call<CustomerDirectoryResult>({action:'ownerCustomerList',...filters}).then(result=>{if(id===generation.current)setData(result)}).catch(e=>{if(id===generation.current){setData(null);setError(errorText(locale,e))}}).finally(()=>{if(id===generation.current)setBusy(false)});return()=>{generation.current++}},[filters,locale,refresh]);
+ useEffect(()=>{const id=++generation.current;setBusy(true);setError('');call<CustomerDirectoryResult>({action:staff?'staffCustomerList':'ownerCustomerList',...filters}).then(result=>{if(id===generation.current)setData(result)}).catch(e=>{if(id===generation.current){setData(null);setError(errorText(locale,e))}}).finally(()=>{if(id===generation.current)setBusy(false)});return()=>{generation.current++}},[filters,locale,refresh,staff]);
  function patch(next:Partial<typeof initial>){setFilters(old=>({...old,...next,page:next.page??1}))}
  const m=data?.metrics,number=(n:number)=>new Intl.NumberFormat(locale==='ar'?'ar-EG':'en-GB').format(n);
  const tag=(s:CustomerDirectoryRow['tag'])=>({standard:t('عادي','Standard'),vip:'VIP',followup:t('متابعة','Follow up')})[s];

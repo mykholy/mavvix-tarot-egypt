@@ -44,8 +44,8 @@ export function resolveFeatureFlags(env:Record<string,string|undefined>):Feature
 /** Operational API surface gates. Recovery/privacy, login and existing public receipts are deliberately not gated. */
 export function actionFeature(action:unknown):FeatureKey|undefined{
  if(typeof action!=='string')return;
- if(action==='ownerCustomerList'||action==='customerTag')return 'customers';
- if(/^(ownerOrder|staffOrder|ownerBulk|shipment|refund)/.test(action)||['orderDetails','orderNote','paymentStatus','staffRead'].includes(action))return 'orders';
+ if(action==='ownerCustomerList'||action==='staffCustomerList'||action==='customerTag')return 'customers';
+ if(/^(ownerOrder|staffOrder|ownerBulk|staffBulk|shipment|refund)/.test(action)||['orderDetails','orderNote','paymentStatus','staffRead'].includes(action))return 'orders';
  if(action==='staffBookingRead')return 'bookings';
  if(action.startsWith('staff'))return 'staff';
  if(action.startsWith('catalogProduct'))return 'products';

@@ -12,7 +12,7 @@ export function RoleVisibilityPreview({locale,actor,features}:{locale:Lang;actor
  const sections=adminTabs(locale).map(([id,,name])=>{
   const key=id==='sections'?'homepage':id;
   const supported=staffSections.some(section=>section===key);
-  const enabled=tabEnabled(features,id);
+  const enabled=tabEnabled(features,id)&&(id!=='customers'||features.orders);
   return {id,name,visible:access[key as StaffSection]===true,supported,enabled};
  });
  const visible=sections.filter(s=>s.visible),hidden=sections.filter(s=>s.supported&&s.enabled&&!s.visible);
