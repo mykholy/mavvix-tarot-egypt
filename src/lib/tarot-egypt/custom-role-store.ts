@@ -16,6 +16,7 @@ function role(row:Record<string,unknown>):CustomRole{
  try{const parsed=customCapabilitySchema.array().safeParse(JSON.parse(String(row.permissions)));if(parsed.success&&validCustomCapabilities(parsed.data))permissions=parsed.data}catch{}
  return {id:String(row.id),name:String(row.name),permissions};
 }
+export function listCustomRoles(d:DatabaseSync):CustomRole[]{return d.prepare('SELECT id,name,permissions FROM tarot_staff_custom_roles ORDER BY name,id').all().map(role);}
 export function validateSelectedRole(d:DatabaseSync,id:string,expectedRole?:string){
  const row=d.prepare('SELECT id,name,permissions FROM tarot_staff_custom_roles WHERE id=?').get(id);
  if(!row)return 'customRoleMissing' as const;

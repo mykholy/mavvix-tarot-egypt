@@ -72,6 +72,22 @@ export function actorCanContentAction(actor:AdminActor|undefined,action:string){
  return actorCanCapability(actor,action);
 }
 
+/** Delegated staff administrators may never take over a peer, a legacy preset, or the owner. */
+export function canDelegateStaffRole(actor:AdminActor,role:CustomRole|null|undefined){return actor.role==='owner'||!!role&&role.permissions.every(p=>!p.startsWith('staff')&&actorCanCapability(actor,p));}
+export function canManageStaffAccount(actor:AdminActor,target:StaffAccount){return actor.role==='owner'||target.id!==actor.id&&!!target.customRole&&canDelegateStaffRole(actor,target.customRole);}
+export function actorCanStaffAction(actor:AdminActor,a:StaffAction){
+ if(actor.role==='owner')return true;
+ if(a.action==='staffRead')return actorCanReadOrders(actor);
+ if(a.action==='staffBookingRead')return actorCanCapability(actor,'bookingRead');
+ if(!actorCanCapability(actor,'staffDirectoryRead'))return false;
+ if(a.action==='staffList'||a.action==='staffRoleList')return true;
+ if(a.action==='staffAudit')return actorCanCapability(actor,'staffAuditRead');
+ if(a.action==='staffCreate')return actorCanCapability(actor,'staffAccountCreate')&&a.role==='support'&&!!a.customRoleId&&a.permissions===undefined;
+ if(a.action==='staffRoleAssign')return actorCanCapability(actor,'staffAccountAssign')&&!!a.roleId&&a.staffId!==actor.id;
+ if(a.action==='staffUpdate')return a.id!==actor.id&&a.role===undefined&&a.permissions===undefined&&(a.name!==undefined||a.active!==undefined||a.password!==undefined)&&(a.name===undefined||actorCanCapability(actor,'staffAccountNameEdit'))&&(a.active===undefined||actorCanCapability(actor,'staffAccountActive'))&&(a.password===undefined||actorCanCapability(actor,'staffAccountPassword'));
+ return false;
+}
+
 export function actorCanBulkOrder(actor:AdminActor|undefined,target?:string){
  if(!actor||(target!=='confirmed'&&target!=='processing'))return false;
  return actor.role==='owner'||actorCanReadOrders(actor)&&actorCanCapability(actor,target==='confirmed'?'orderBulkConfirm':'orderBulkProcess')&&actorCanCapability(actor,target==='confirmed'?'orderConfirm':'orderProcess');

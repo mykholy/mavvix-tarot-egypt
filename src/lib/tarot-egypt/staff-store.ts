@@ -2,8 +2,8 @@ import 'server-only';
 import {bookingFilterSql,type BookingFilters} from './booking-filters';
 import type {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomUUID,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
-import {ensureCustomRoleTables,readAssignedRole,manageCustomRoles,validateSelectedRole} from './custom-role-store';
-import {actorCanCapability,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,staffPermissionSchema,validPermissions,type AdminActor,type StaffAccount,type StaffAction,type StaffRole,type StaffPermission} from './staff-model';
+import {ensureCustomRoleTables,readAssignedRole,manageCustomRoles,validateSelectedRole,listCustomRoles} from './custom-role-store';
+import {actorCanStaffAction,canManageStaffAccount,canDelegateStaffRole,actorCanCapability,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,staffPermissionSchema,validPermissions,type AdminActor,type StaffAccount,type StaffAction,type StaffRole,type StaffPermission} from './staff-model';
 import type {LiveRecord,OrderStatus} from './live-model';
 const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
 const passwordHash=(password:string,salt:string)=>scryptSync(password,Buffer.from(salt,'hex'),64).toString('hex');
@@ -39,7 +39,22 @@ export function staffBookings(d:DatabaseSync,actor:AdminActor,page=1,query='',fi
 export function staffAdmin(d:DatabaseSync,a:StaffAction,actor:AdminActor,ownerEmail:string){
  if(a.action==='staffRead')return staffOrders(d,actor,a.page,a.query);
  if(a.action==='staffBookingRead')return staffBookings(d,actor,a.page,a.query,a);
- if(actor.role!=='owner')return {error:'forbidden'};
+ if(!actorCanStaffAction(actor,a))return {error:'forbidden'};
+ if(actor.role!=='owner'){
+  const accounts=d.prepare('SELECT id,email,name,role,active,created_at,updated_at FROM tarot_staff WHERE email!=? ORDER BY created_at DESC').all(ownerEmail).map(row=>account(d,row)).filter(target=>canManageStaffAccount(actor,target));
+  const roles=listCustomRoles(d).filter(role=>canDelegateStaffRole(actor,role));
+  if(a.action==='staffList')return {accounts};
+  if(a.action==='staffRoleList')return {roles};
+  if(a.action==='staffAudit'){const ids=new Set([actor.id,...accounts.map(target=>target.id)]);return {events:d.prepare('SELECT id,actor_id,action,target,at FROM tarot_admin_audit ORDER BY id DESC LIMIT 100').all().filter(x=>ids.has(String(x.actor_id))&&ids.has(String(x.target))&&['staffCreate','staffRoleAssign','staffUpdate','staffPermissions'].includes(String(x.action))).map(x=>({id:Number(x.id),actorId:String(x.actor_id),action:String(x.action),target:String(x.target),at:String(x.at)}))};}
+  if(a.action==='staffCreate'){if(!roles.some(r=>r.id===a.customRoleId))return {error:'forbidden'};}
+  else if(a.action==='staffUpdate'){if(!accounts.some(target=>target.id===a.id))return {error:'forbidden'};}
+  else if(a.action==='staffRoleAssign'){
+   if(!accounts.some(target=>target.id===a.staffId)||!roles.some(r=>r.id===a.roleId))return {error:'forbidden'};
+   const error=validateSelectedRole(d,a.roleId!,a.expectedRole);if(error)return {error};
+   d.prepare('UPDATE tarot_staff_custom_assignments SET role_id=? WHERE staff_id=?').run(a.roleId!,a.staffId);
+   d.prepare('DELETE FROM tarot_staff_sessions WHERE staff_id=?').run(a.staffId);recordAudit(d,actor,a.action,a.staffId);return {ok:true};
+  }else return {error:'forbidden'};
+ }
  if(a.action==='staffRoleList'||a.action==='staffRoleCreate'||a.action==='staffRoleUpdate'||a.action==='staffRoleDelete'||a.action==='staffRoleAssign')return manageCustomRoles(d,a,actor,(action,target)=>recordAudit(d,actor,action,target));
  if(a.action==='staffList')return {accounts:d.prepare('SELECT id,email,name,role,active,created_at,updated_at FROM tarot_staff ORDER BY created_at DESC').all().map(row=>account(d,row))};
  if(a.action==='staffAudit')return {events:d.prepare('SELECT id,actor_id,action,target,at FROM tarot_admin_audit ORDER BY id DESC LIMIT 100').all().map(x=>({id:Number(x.id),actorId:String(x.actor_id),action:String(x.action),target:String(x.target),at:String(x.at)}))};

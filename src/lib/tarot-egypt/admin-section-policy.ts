@@ -3,7 +3,7 @@ import {actorCanCapability,actorCanReadOrders,actorCanReadCustomerDirectory,type
 
 // The order here is also the default allowed landing page order. Never derive
 // authority from the URL or the visibility of a client-side navigation item.
-export const staffSections=['overview','analytics','orders','customers','bookings','schedule','products','categories','reviews','recovery','media','faq','promotions','zodiac','lunarZodiac','articles','homepage','brand','shipping','settings'] as const;
+export const staffSections=['overview','analytics','orders','customers','bookings','schedule','products','categories','reviews','recovery','media','faq','promotions','zodiac','lunarZodiac','articles','homepage','brand','shipping','settings','staff'] as const;
 export type StaffSection=typeof staffSections[number];
 export type StaffSectionAccess=Record<StaffSection,boolean>;
 
@@ -29,6 +29,7 @@ export function staffSectionAccess(actor:AdminActor,features:FeatureFlags):Staff
   homepage:features.sections&&has('contentHomeRead'),
   brand:features.brand&&(has('settingsNavigationRead')||has('settingsBrandRead')),
   shipping:features.shipping&&has('settingsShippingRead'),
+  staff:features.staff&&has('staffDirectoryRead'),
   settings:features.settings&&has('settingsContactRead'),
  };
 }
