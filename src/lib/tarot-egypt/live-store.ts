@@ -512,6 +512,20 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    }
    case 'catalogProductPublish':if(!p)return {error:'notFound'};p.visible=a.visible;break;
    case 'catalogProductDelete':if(!p)return {error:'notFound'};if(p.visible)return {error:'hideBeforeDelete'};config.products=config.products.filter(x=>x.id!==a.id);break;
+   case 'catalogCategoryEditorCreate':case 'catalogCategoryEditorSave':{
+    const creating=a.action==='catalogCategoryEditorCreate';
+    if(creating&&c)return {error:'duplicateCategory'};
+    if(!creating&&!c)return {error:'notFound'};
+    if(a.category.id!==a.id)return {error:'forbidden'};
+    const before=c??{id:a.id,name:a.category.name,description:a.category.description,image:null,visible:false};
+    if(!creating&&!actorCanCapability(actor,'catalogCategoryEdit')&&(!isDeepStrictEqual(before.name,a.category.name)||!isDeepStrictEqual(before.description,a.category.description)))return {error:'forbidden'};
+    if(before.visible!==a.category.visible&&!actorCanCapability(actor,'catalogCategoryPublish'))return {error:'forbidden'};
+    if(before.image!==a.category.image){
+     if(!actorCanCapability(actor,'catalogCategoryMediaEdit')||!featureFlags().media)return {error:'forbidden'};
+     const id=a.category.image;if(id&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(id)))return {error:'invalid'};
+    }
+    if(creating)config.categories.push(a.category);else config.categories[config.categories.findIndex(x=>x.id===a.id)]=a.category;break;
+   }
    case 'catalogCategoryCreate':if(c)return {error:'duplicateCategory'};config.categories.push({id:a.id,...a.copy,image:null,visible:false});break;
    case 'catalogCategoryEdit':if(!c)return {error:'notFound'};Object.assign(c,a.copy);break;
    case 'catalogCategoryPublish':if(!c)return {error:'notFound'};c.visible=a.visible;break;

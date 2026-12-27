@@ -26,6 +26,8 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogProductVariantPublish'),revision,id,variantId:variantSchema.shape.id,visible:z.boolean()}).strict(),
  z.object({action:z.literal('catalogProductPublish'),revision,id,visible:z.boolean()}).strict(),
  z.object({action:z.literal('catalogProductDelete'),revision,id}).strict(),
+ z.object({action:z.literal('catalogCategoryEditorCreate'),revision,id,category:categorySchema}).strict(),
+ z.object({action:z.literal('catalogCategoryEditorSave'),revision,id,category:categorySchema}).strict(),
  z.object({action:z.literal('catalogCategoryCreate'),revision,id,copy:categoryCopy}).strict(),
  z.object({action:z.literal('catalogCategoryEdit'),revision,id,copy:categoryCopy}).strict(),
  z.object({action:z.literal('catalogCategoryMediaEdit'),revision,id,image:categorySchema.shape.image}).strict(),
