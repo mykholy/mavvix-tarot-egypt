@@ -15,7 +15,8 @@ import {richImages} from './rich-content';
 import {wysiwygImages,legacyToEditor} from './wysiwyg-model';
 import type {ScopedSettingsAction} from './scoped-settings-model';
 import {marketingImages} from './marketing-model';
-import {campaignImages} from './campaign-model';
+import {campaignImages,campaignDraft,campaignSectionDraft} from './campaign-model';
+import {campaignPreviewConfig} from './scoped-campaign-model';
 import {shippingFor} from './shipping-model';
 import {ensureRecoveryTables,recoveryAction,completeRecovery} from './recovery-store';
 import type {RecoveryAction} from './recovery-model';
@@ -251,6 +252,7 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='campaignRead'){if(!featureFlags().campaigns)return {error:'featureDisabled'};const {revision,config}=read();return {revision,campaigns:config.campaigns??[],preview:campaignPreviewConfig(config)};}
  if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
@@ -261,6 +263,43 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='campaignSave'){
+   const flags=featureFlags();if(!flags.campaigns)return {error:'featureDisabled'};
+   const before=config.campaigns??[],items=a.items,can=(p:string)=>actorCanCapability(actor,p),same=isDeepStrictEqual;
+   const originals=items.flatMap(i=>i.originalId?[i.originalId]:[]);
+   if(originals.some(id=>!before.some(c=>c.id===id)))return {error:'notFound'};
+   if(before.some(c=>!originals.includes(c.id))&&!can('campaignDelete'))return {error:'forbidden'};
+   // New pages are inserted at the front; the builder offers no page-level reorder.
+   if(!same(before.filter(c=>originals.includes(c.id)).map(c=>c.id),originals)||items.some((x,i)=>!x.originalId&&items.slice(0,i).some(y=>!!y.originalId)))return {error:'forbidden'};
+   const media=(oldIds:(string|null)[],newIds:(string|null)[],permission:string)=>{
+    if(same(oldIds,newIds))return null;
+    if(!flags.media||!can(permission))return 'forbidden';
+    if(newIds.some(id=>id&&!oldIds.includes(id)&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(id)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(id))))return 'invalid';
+    return null;
+   };
+   for(const item of items){
+    const c=item.campaign,old=item.originalId?before.find(x=>x.id===item.originalId)!:campaignDraft(c.id);
+    if(!item.originalId&&!can('campaignCreate'))return {error:'forbidden'};
+    if(c.id!==old.id&&!can('campaignSlugEdit')||!same([old.title,old.description],[c.title,c.description])&&!can('campaignCopyEdit')||!same([old.seoTitle,old.seoDescription],[c.seoTitle,c.seoDescription])&&!can('campaignSeoEdit')||!same(old.cta,c.cta)&&!can('campaignCtaEdit')||old.published!==c.published&&!can('campaignPublish')||old.indexable!==c.indexable&&!can('campaignIndexEdit'))return {error:'forbidden'};
+    const heroError=media([old.hero],[c.hero],'campaignHeroEdit');if(heroError)return {error:heroError};
+    if(!same(old.products,c.products)){if(!flags.products||!can('campaignProductsEdit'))return {error:'forbidden'};if(c.products.some(id=>!old.products.includes(id)&&!config.products.some(p=>p.id===id&&p.visible)))return {error:'invalid'};}
+    const oldSections=old.sections,newSections=c.sections;
+    if(oldSections.some(s=>!newSections.some(x=>x.id===s.id))&&!can('campaignSectionRemove'))return {error:'forbidden'};
+    const surviving=oldSections.filter(s=>newSections.some(x=>x.id===s.id)).map(s=>s.id);
+    if((!same(surviving,newSections.filter(s=>surviving.includes(s.id)).map(s=>s.id))||newSections.some((s,i)=>!surviving.includes(s.id)&&newSections.slice(i+1).some(x=>surviving.includes(x.id))))&&!can('campaignSectionReorder'))return {error:'forbidden'};
+    for(const section of newSections){
+     const previous=oldSections.find(s=>s.id===section.id);
+     if(!previous&&!can('campaignSectionAdd'))return {error:'forbidden'};
+     const prior=previous??campaignSectionDraft(section.id);
+     if(!same([prior.title,prior.body],[section.title,section.body])&&!can('campaignSectionCopyEdit')||prior.layout!==section.layout&&!can('campaignSectionLayoutEdit')||!same(prior.cta,section.cta)&&!can('campaignSectionCtaEdit')||!same(prior.content,section.content)&&!can('campaignSectionRichEdit'))return {error:'forbidden'};
+     const imageError=media([prior.image],[section.image],'campaignSectionImageEdit');if(imageError)return {error:imageError};
+     const inlineError=media(wysiwygImages(prior.content),wysiwygImages(section.content),'campaignSectionInlineMediaEdit');if(inlineError)return {error:inlineError};
+    }
+   }
+   const next=items.map(i=>i.campaign);if(same(before,next))return {ok:true,revision:current.revision};
+   config.campaigns=next;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'campaigns');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='scheduleSave'){
    if(!featureFlags().schedule)return {error:'featureDisabled'};
    const next=a.value,can=(key:string)=>actorCanCapability(actor,key);

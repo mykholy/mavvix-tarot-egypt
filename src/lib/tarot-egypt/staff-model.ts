@@ -67,6 +67,7 @@ export function actorCanReadCustomerDirectory(actor:AdminActor|undefined){
 }
 
 export function actorCanContentAction(actor:AdminActor|undefined,action:string){
+ if(action==='campaignSave')return actorCanCapability(actor,'campaignRead')&&["campaignCreate","campaignDelete","campaignSlugEdit","campaignCopyEdit","campaignSeoEdit","campaignHeroEdit","campaignCtaEdit","campaignPublish","campaignIndexEdit","campaignSectionAdd","campaignSectionRemove","campaignSectionReorder","campaignSectionCopyEdit","campaignSectionLayoutEdit","campaignSectionImageEdit","campaignSectionCtaEdit","campaignSectionRichEdit","campaignSectionInlineMediaEdit","campaignProductsEdit"].some(p=>actorCanCapability(actor,p));
  if(action==='scheduleSave')return actorCanCapability(actor,'scheduleRead')&&["scheduleIntervalEdit","scheduleHorizonEdit","scheduleWeekAdd","scheduleWeekEdit","scheduleWeekRemove","scheduleExceptionAdd","scheduleExceptionEdit","scheduleExceptionRemove"].some(p=>actorCanCapability(actor,p));
  if(action==='contentLunarSave')return actorCanCapability(actor,'contentLunarRead')&&['contentLunarCopyEdit','contentLunarMediaEdit','contentLunarVisibility'].some(p=>actorCanCapability(actor,p));
  return actorCanCapability(actor,action);
