@@ -944,11 +944,13 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   await successful(fullParityCtx,{action:'login',email:fullParityEmail,password:fullParityPassword});
   assert.equal((await api(fullParityCtx,{action:'read'})).status(),403);
   assert.equal((await api(fullParityCtx,{action:'staffRoleCreate',name:'Forbidden role from full staff',permissions:[]})).status(),403);
+  const fullCatalog=await successful(restart,{action:'read'}),publishedProduct=fullCatalog.config.products.find(p=>p.visible);assert.ok(publishedProduct);const filteredCatalogRequest={action:'catalogProductRead',page:1,pageSize:12,category:publishedProduct.category,filter:'published',query:''};const filteredCatalog=await successful(fullParityCtx,filteredCatalogRequest);assert.ok(filteredCatalog.rows.length>0);assert.ok(filteredCatalog.rows.length<=12);assert.ok(filteredCatalog.rows.every(p=>p.visible&&p.category===publishedProduct.category));assert.equal(filteredCatalog.total,fullCatalog.config.products.filter(p=>p.visible&&p.category===publishedProduct.category).length);assert.equal((await api(visitor,filteredCatalogRequest)).status(),401);
   const ownerParityPage=await restart.newPage(),staffParityPage=await fullParityCtx.newPage();
   for(const lang of ['ar','en'])for(const width of [390,1440]){
    const menuName=lang==='ar'?'أقسام الإدارة':'Admin navigation',openMenu=lang==='ar'?'فتح القائمة':'Open menu';
    const navigation=async page=>{await page.setViewportSize({width,height:900});await page.goto('/'+lang+'/admin?section=products');await page.getByTestId('unified-admin-shell').waitFor();if(width===390)await page.getByRole('button',{name:openMenu,exact:true}).click();const nav=page.getByRole('navigation',{name:menuName,exact:true});await nav.waitFor();return (await nav.locator('button span.flex-1').allTextContents()).sort()};
    const ownerMenu=await navigation(ownerParityPage),staffMenu=await navigation(staffParityPage);assert.equal(ownerMenu.length,29,'All global features enabled in synthetic QA');assert.deepEqual(staffMenu,ownerMenu,'Full-grant staff navigation must exactly match owner');
+   if(width===1440){for(const id of ['product-catalog-metrics','product-catalog-filters']){const ownerPart=ownerParityPage.getByTestId(id),staffPart=staffParityPage.getByTestId(id);await ownerPart.waitFor();await staffPart.waitFor();assert.equal(await staffPart.innerText(),await ownerPart.innerText(),'Shared product '+id+' must match');}}
    await ownerParityPage.screenshot({path:join(output,'full-parity-owner-'+lang+'-'+width+'.png')});await staffParityPage.screenshot({path:join(output,'full-parity-staff-'+lang+'-'+width+'.png')});
   }
   await ownerParityPage.close();await staffParityPage.close();
