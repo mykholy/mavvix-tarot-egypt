@@ -51,5 +51,7 @@ export function shipmentStatusCapability(status?:string){return status==='dispat
 export function orderStatusCapability(status?:string){return status==='confirmed'?'orderConfirm':status==='processing'?'orderProcess':status==='shipped'?'orderShip':status==='completed'?'orderComplete':status==='cancelled'?'orderCancel':'';}
 
 export function actorCanCatalogAction(actor:AdminActor|undefined,action:string){
+ if(action==='catalogProductEditorCreate')return actorCanCapability(actor,'catalogProductCreate');
+ if(action==='catalogProductEditorSave')return ['Edit','SkuEdit','FulfillmentEdit','RequestOnlyEdit','FeaturedEdit','IllustrativeEdit','InlineMediaEdit','MediaEdit','RichEdit','DetailsEdit','GalleryEdit','RecommendationsEdit','Price','Stock','Publish','VariantStructure','VariantSku','VariantMediaEdit','VariantPrice','VariantStock','VariantPublish'].some(s=>actorCanCapability(actor,'catalogProduct'+s));
  return action==='catalogProductVariationsSave'?['Structure','Sku','MediaEdit','Price','Stock','Publish'].some(s=>actorCanCapability(actor,'catalogProductVariant'+s)):actorCanCapability(actor,action);
 }
