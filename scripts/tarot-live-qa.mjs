@@ -812,7 +812,7 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   assert.equal((await api(scopedPixelsCtx,{action:'adPixelSave',revision:scopedPixelsOriginal.revision,value:{...scopedPixelsOriginal.value,enabled:!scopedPixelsOriginal.value.enabled}})).status(),403);
   const meta={...scopedPixelsOriginal.value.meta,id:'987654321',approved:false,enabled:false};
   assert.equal((await api(scopedPixelsCtx,{action:'adPixelSave',revision:scopedPixelsOriginal.revision,value:{...scopedPixelsOriginal.value,meta}})).status(),403);
-  const safePixelPreview=await scopedPixelsCtx.request.get('/en/ad-landing?preview=1');assert.equal(safePixelPreview.status(),200);assert.ok(!(await safePixelPreview.text()).includes('123456789'));
+  const safePixelPreview=await scopedPixelsCtx.request.get('/en/ad-landing?preview=1',{headers:{Cookie:await cookies(scopedPixelsCtx)}});assert.equal(safePixelPreview.status(),200);assert.ok(!(await safePixelPreview.text()).includes('123456789'));
   const scopedPixelPage=await scopedPixelsCtx.newPage();await scopedPixelPage.goto('/en/admin?section=adPixels');await scopedPixelPage.getByTestId('ad-pixel-editor').waitFor();
   assert.equal(await scopedPixelPage.getByLabel('Meta Pixel ID',{exact:true}).isDisabled(),true);
   assert.equal(await scopedPixelPage.getByLabel('Publish advertising landing',{exact:true}).count(),0);
@@ -824,7 +824,7 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   await successful(restart,{action:'staffRoleUpdate',id:scopedPixelsRole.id,name:'QA advertising copy',permissions:['adPixelRead']});
   assert.equal((await api(scopedPixelsCtx,{action:'adPixelSave',revision:scopedPixelsAfter.revision,value:changedPixel})).status(),401);
   await successful(scopedPixelsCtx,{action:'login',email:scopedPixelsEmail,password:scopedPixelsPw});assert.equal((await api(scopedPixelsCtx,{action:'adPixelSave',revision:scopedPixelsAfter.revision,value:changedPixel})).status(),403);
-  assert.equal((await scopedPixelsCtx.request.get('/en/ad-landing?preview=1')).status(),404);
+  assert.equal((await scopedPixelsCtx.request.get('/en/ad-landing?preview=1',{headers:{Cookie:await cookies(scopedPixelsCtx)}})).status(),404);
   await scopedPixelPage.goto('/en/admin?section=adPixels');await scopedPixelPage.getByTestId('ad-pixel-editor').waitFor();assert.equal(await scopedPixelPage.getByRole('button',{name:'Save changes',exact:true}).count(),0);
  }finally{await scopedPixelsCtx.close();const currentPixels=await successful(restart,{action:'adPixelRead'});if(JSON.stringify(currentPixels.value)!==JSON.stringify(scopedPixelsOriginal.value)){const restored=structuredClone(scopedPixelsOriginal.value);for(const key of ['meta','tiktok','snap']){restored[key].approved=false;restored[key].enabled=false;}await successful(restart,{action:'adPixelSave',revision:currentPixels.revision,value:restored});const resetPixels=await successful(restart,{action:'adPixelRead'});if(JSON.stringify(resetPixels.value)!==JSON.stringify(scopedPixelsOriginal.value))await successful(restart,{action:'adPixelSave',revision:resetPixels.revision,value:scopedPixelsOriginal.value});}await successful(restart,{action:'staffUpdate',id:scopedPixelsStaff.id,active:false});}
  const marketingDisplayOriginal=await successful(restart,{action:'read'});
