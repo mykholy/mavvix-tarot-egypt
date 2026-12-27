@@ -1,7 +1,7 @@
 import 'server-only';
 import type {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
-import {customCapabilitySchema,validCustomCapabilities,customRoleSnapshot,type CustomRole,type CustomRoleAction} from './custom-role-model';
+import {customCapabilitySchema,validCustomCapabilities,customRoleSnapshot,type CustomRole,type CustomRoleAction,type CustomCapability} from './custom-role-model';
 import type {AdminActor} from './staff-model';
 
 export function ensureCustomRoleTables(d:DatabaseSync){
@@ -10,12 +10,25 @@ export function ensureCustomRoleTables(d:DatabaseSync){
  CREATE TABLE IF NOT EXISTS tarot_staff_custom_assignments(staff_id TEXT PRIMARY KEY REFERENCES tarot_staff(id) ON DELETE CASCADE,role_id TEXT NOT NULL REFERENCES tarot_staff_custom_roles(id) ON DELETE RESTRICT);
  CREATE INDEX IF NOT EXISTS tarot_staff_custom_role_assignments ON tarot_staff_custom_assignments(role_id);
  `);
+ // Combined home grants previously covered both sections and slides. Split only
+ // the old basic rights, once. Advanced link/autoplay rights remain opt-in.
+ const migration='systemSlidesPermissionsV1';
+ if(!d.prepare('SELECT 1 FROM tarot_admin_audit WHERE actor_id=? AND action=?').get('system',migration)){
+  const legacy:Partial<Record<CustomCapability,CustomCapability>>={contentHomeRead:'contentSlideRead',contentHomeCreate:'contentSlideCreate',contentHomeTextEdit:'contentSlideTextEdit',contentHomeMediaEdit:'contentSlideMediaEdit',contentHomePublish:'contentSlidePublish',contentHomeDelete:'contentSlideDelete',contentHomeReorder:'contentSlideReorder'};
+  for(const row of d.prepare('SELECT id,name,permissions FROM tarot_staff_custom_roles').all()){
+   const old=role(row);const next=[...new Set([...old.permissions,...old.permissions.flatMap(p=>legacy[p]?[legacy[p]!]:[])])];if(next.length===old.permissions.length||!validCustomCapabilities(next))continue;
+   d.prepare('UPDATE tarot_staff_custom_roles SET permissions=? WHERE id=?').run(JSON.stringify(next),old.id);
+   d.prepare('DELETE FROM tarot_staff_sessions WHERE staff_id IN (SELECT staff_id FROM tarot_staff_custom_assignments WHERE role_id=?)').run(old.id);
+  }
+  d.prepare('INSERT INTO tarot_admin_audit(actor_id,action,target,at) VALUES(?,?,?,?)').run('system',migration,'custom-roles',new Date().toISOString());
+ }
 }
 function role(row:Record<string,unknown>):CustomRole{
  let permissions:CustomRole['permissions']=[];
  try{const parsed=customCapabilitySchema.array().safeParse(JSON.parse(String(row.permissions)));if(parsed.success&&validCustomCapabilities(parsed.data))permissions=parsed.data}catch{}
  return {id:String(row.id),name:String(row.name),permissions};
 }
+export function listCustomRoles(d:DatabaseSync):CustomRole[]{return d.prepare('SELECT id,name,permissions FROM tarot_staff_custom_roles ORDER BY name,id').all().map(role);}
 export function validateSelectedRole(d:DatabaseSync,id:string,expectedRole?:string){
  const row=d.prepare('SELECT id,name,permissions FROM tarot_staff_custom_roles WHERE id=?').get(id);
  if(!row)return 'customRoleMissing' as const;

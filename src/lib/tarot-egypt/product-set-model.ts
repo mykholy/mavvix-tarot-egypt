@@ -8,3 +8,10 @@ export const productSetsSchema=z.array(set).max(30).refine(a=>new Set(a.map(x=>x
 export type ProductSet=z.infer<typeof set>;
 export function eligibleSetProduct(p:LiveProduct){return p.visible&&!p.variations&&!p.requestOnly&&!p.illustrativeImage&&p.price!==null&&p.stock>0&&!!p.image}
 export function resolveSet(s:ProductSet,products:LiveProduct[]){const list=s.products.map(id=>products.find(p=>p.id===id&&eligibleSetProduct(p)));return list.every((p):p is LiveProduct=>!!p)?list:[];}
+
+/** Only the information necessary for the shared set editor; no full product data. */
+export type SetProductView=Pick<LiveProduct,'id'|'name'|'image'|'price'>&{eligible:boolean};
+export function projectSetProducts(products:LiveProduct[],sets:ProductSet[]):SetProductView[]{
+ const referenced=new Set(sets.flatMap(s=>s.products));
+ return products.filter(p=>eligibleSetProduct(p)||referenced.has(p.id)).map(p=>({id:p.id,name:p.name,image:p.image,price:p.price,eligible:eligibleSetProduct(p)}));
+}

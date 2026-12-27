@@ -67,12 +67,36 @@ export function actorCanReadCustomerDirectory(actor:AdminActor|undefined){
 }
 
 export function actorCanContentAction(actor:AdminActor|undefined,action:string){
+ if(action==='serviceSave')return actorCanCapability(actor,'serviceRead')&&["serviceCreate","serviceTextEdit","servicePriceEdit","serviceDurationEdit","serviceMediaEdit","servicePublish","serviceDelete"].some(p=>actorCanCapability(actor,p));
+ if(action==='loyaltySave')return actorCanCapability(actor,'loyaltyRead')&&["loyaltyEarningToggle","loyaltySpendEdit","loyaltyRedemptionToggle","loyaltyPointValueEdit","loyaltyMaxDiscountEdit"].some(p=>actorCanCapability(actor,p));
+ if(action==='adPixelSave')return actorCanCapability(actor,'adPixelRead')&&["adPixelPublish","adPixelCopyEdit","adPixelMediaEdit","adPixelMetaId","adPixelMetaApproval","adPixelMetaEnable","adPixelTiktokId","adPixelTiktokApproval","adPixelTiktokEnable","adPixelSnapId","adPixelSnapApproval","adPixelSnapEnable"].some(p=>actorCanCapability(actor,p));
+ if(action==='productSetSave')return actorCanCapability(actor,'productSetRead')&&['productSetCreate', 'productSetCopyEdit', 'productSetItemAdd', 'productSetItemRemove', 'productSetPublish', 'productSetDelete'].some(p=>actorCanCapability(actor,p));
+ if(action==='marketingDisplaySave')return actorCanCapability(actor,'marketingDisplayRead')&&["marketingDisplayBannerConfigure","marketingDisplayBannerRemove","marketingDisplayBannerEnable","marketingDisplayBannerCopy","marketingDisplayBannerStyle","marketingDisplayBannerDismiss","marketingDisplayBannerMotion","marketingDisplayBannerCta","marketingDisplayBannerSchedule","marketingDisplayBannerReset","marketingDisplayPopupConfigure","marketingDisplayPopupRemove","marketingDisplayPopupEnable","marketingDisplayPopupCopy","marketingDisplayPopupMedia","marketingDisplayPopupCta","marketingDisplayPopupSchedule","marketingDisplayPopupDelay","marketingDisplayPopupFrequency","marketingDisplayPopupPages","marketingDisplayPopupReset"].some(p=>actorCanCapability(actor,p));
+ if(action==='campaignSave')return actorCanCapability(actor,'campaignRead')&&["campaignCreate","campaignDelete","campaignSlugEdit","campaignCopyEdit","campaignSeoEdit","campaignHeroEdit","campaignCtaEdit","campaignPublish","campaignIndexEdit","campaignSectionAdd","campaignSectionRemove","campaignSectionReorder","campaignSectionCopyEdit","campaignSectionLayoutEdit","campaignSectionImageEdit","campaignSectionCtaEdit","campaignSectionRichEdit","campaignSectionInlineMediaEdit","campaignProductsEdit"].some(p=>actorCanCapability(actor,p));
+ if(action==='contentSlideSave')return actorCanCapability(actor,'contentSlideRead')&&['contentSlideCreate', 'contentSlideTextEdit', 'contentSlideMediaEdit', 'contentSlidePublish', 'contentSlideDelete', 'contentSlideReorder', 'contentSlideCtaEdit', 'contentSlideAutoplayEdit'].some(p=>actorCanCapability(actor,p));
  if(action==='scheduleSave')return actorCanCapability(actor,'scheduleRead')&&["scheduleIntervalEdit","scheduleHorizonEdit","scheduleWeekAdd","scheduleWeekEdit","scheduleWeekRemove","scheduleExceptionAdd","scheduleExceptionEdit","scheduleExceptionRemove"].some(p=>actorCanCapability(actor,p));
  if(action==='contentLunarSave')return actorCanCapability(actor,'contentLunarRead')&&['contentLunarCopyEdit','contentLunarMediaEdit','contentLunarVisibility'].some(p=>actorCanCapability(actor,p));
  return actorCanCapability(actor,action);
+}
+
+/** Delegated staff administrators may never take over a peer, a legacy preset, or the owner. */
+export function canDelegateStaffRole(actor:AdminActor,role:CustomRole|null|undefined){return actor.role==='owner'||!!role&&role.permissions.every(p=>!p.startsWith('staff')&&actorCanCapability(actor,p));}
+export function canManageStaffAccount(actor:AdminActor,target:StaffAccount){return actor.role==='owner'||target.id!==actor.id&&!!target.customRole&&canDelegateStaffRole(actor,target.customRole);}
+export function actorCanStaffAction(actor:AdminActor,a:StaffAction){
+ if(actor.role==='owner')return true;
+ if(a.action==='staffRead')return actorCanReadOrders(actor);
+ if(a.action==='staffBookingRead')return actorCanCapability(actor,'bookingRead');
+ if(!actorCanCapability(actor,'staffDirectoryRead'))return false;
+ if(a.action==='staffList'||a.action==='staffRoleList')return true;
+ if(a.action==='staffAudit')return actorCanCapability(actor,'staffAuditRead');
+ if(a.action==='staffCreate')return actorCanCapability(actor,'staffAccountCreate')&&a.role==='support'&&!!a.customRoleId&&a.permissions===undefined;
+ if(a.action==='staffRoleAssign')return actorCanCapability(actor,'staffAccountAssign')&&!!a.roleId&&a.staffId!==actor.id;
+ if(a.action==='staffUpdate')return a.id!==actor.id&&a.role===undefined&&a.permissions===undefined&&(a.name!==undefined||a.active!==undefined||a.password!==undefined)&&(a.name===undefined||actorCanCapability(actor,'staffAccountNameEdit'))&&(a.active===undefined||actorCanCapability(actor,'staffAccountActive'))&&(a.password===undefined||actorCanCapability(actor,'staffAccountPassword'));
+ return false;
 }
 
 export function actorCanBulkOrder(actor:AdminActor|undefined,target?:string){
  if(!actor||(target!=='confirmed'&&target!=='processing'))return false;
  return actor.role==='owner'||actorCanReadOrders(actor)&&actorCanCapability(actor,target==='confirmed'?'orderBulkConfirm':'orderBulkProcess')&&actorCanCapability(actor,target==='confirmed'?'orderConfirm':'orderProcess');
 }
+

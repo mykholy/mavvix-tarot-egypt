@@ -2,6 +2,8 @@ import {randomBytes} from 'node:crypto';
 import {NextRequest} from 'next/server';
 import {adminActor,ADMIN_COOKIE,getAdLandingSettings,liveEnabled} from '@/lib/tarot-egypt/live-store';
 import {CUSTOMER_COOKIE} from '@/lib/tarot-egypt/customer-account-store';
+import {actorCanCapability} from '@/lib/tarot-egypt/staff-model';
+import {featureFlags} from '@/lib/tarot-egypt/feature-server';
 import {defaultAdPixels} from '@/lib/tarot-egypt/ad-pixel-settings';
 import {runtimePixels,landingHeaders,renderAdLanding} from '@/lib/tarot-egypt/ad-pixel-landing.mjs';
 export const runtime='nodejs';
@@ -11,7 +13,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{locale:s
  const {locale}=await params;
  if((locale!=='ar'&&locale!=='en')||!liveEnabled())return notFound();
  const preview=request.nextUrl.searchParams.get('preview')==='1';
- if(preview&&adminActor(request.cookies.get(ADMIN_COOKIE)?.value)?.role!=='owner')return notFound();
+ if(preview){const actor=adminActor(request.cookies.get(ADMIN_COOKIE)?.value);if(!actor||actor.role!=='owner'&&(!featureFlags().adPixels||!actorCanCapability(actor,'adPixelRead')||!actorCanCapability(actor,'adPixelPreview')))return notFound();}
  const {settings,brand}=getAdLandingSettings(),value=settings??defaultAdPixels();
  if(!preview&&!value.enabled)return notFound();
  // Never load vendor code into a document with an existing authenticated session.
