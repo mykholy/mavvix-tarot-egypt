@@ -33,7 +33,7 @@ import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cair
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
-import {actorCanAction,actorCanCapability,type AdminActor,type StaffAction} from './staff-model';
+import {actorCanAction,actorCanCapability,actorCanReadOrders,type AdminActor,type StaffAction} from './staff-model';
 import type {ScopedMarketingAction} from './scoped-marketing-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
@@ -462,7 +462,15 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  if(a.action==='shipmentRead'||a.action==='shipmentRecord'){if(!actor||!actorCanAction(actor,a.action,a.reference,a.action==='shipmentRecord'?a.event.status:undefined))return {error:'forbidden'};if(a.action==='shipmentRead'){const d=db();if(!d.prepare("SELECT 1 FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference))return {error:'notFound'};return {events:shipmentEvents(d,a.reference)};}return transaction(d=>recordShipment(d,a.reference,a.event,actor));}
  if(a.action==='orderDetails')return orderDetails(db(),a.reference);
  if(a.action==='orderNote'||a.action==='customerTag')return transaction(d=>{const row=d.prepare("SELECT phone_hash FROM tarot_requests WHERE reference=? AND kind='order'").get(a.reference);if(!row)return {error:'notFound'};const now=new Date().toISOString();if(a.action==='orderNote'){const count=Number(d.prepare('SELECT count(*) AS n FROM tarot_order_notes WHERE reference=?').get(a.reference)?.n);if(count>=100)return {error:'noteLimit'};d.prepare('INSERT INTO tarot_order_notes(reference,note,at) VALUES(?,?,?)').run(a.reference,a.note,now);}else{d.prepare('INSERT INTO tarot_customer_tags(phone_hash,tag,updated_at) VALUES(?,?,?) ON CONFLICT(phone_hash) DO UPDATE SET tag=excluded.tag,updated_at=excluded.updated_at').run(String(row.phone_hash),a.tag,now);}recordAudit(d,actor,a.action,a.reference);return orderDetails(d,a.reference);});
- if(a.action==='analytics'){const flags=featureFlags();if(!flags.overview&&!flags.advancedAnalytics)return {error:'featureDisabled'};const data=getAnalytics(a.days);if(featureFlags().advancedAnalytics)return data;const {funnel:_,promotions:__,attribution:___,...basic}=data;return basic;}
+ if(a.action==='analytics'){
+  const flags=featureFlags(),owner=actor?.role==='owner';
+  if(!actor||!actorCanCapability(actor,'analyticsOverviewRead'))return {error:'forbidden'};
+  const advanced=flags.advancedAnalytics&&actorCanCapability(actor,'analyticsAdvancedRead');
+  if(!flags.overview&&!advanced)return {error:'featureDisabled'};
+  const data=getAnalytics(a.days);
+  if(!owner)data.recent=data.recent.filter(r=>r.kind==='order'?flags.orders&&actorCanReadOrders(actor):flags.bookings&&actorCanCapability(actor,'bookingRead'));
+  if(advanced)return data;const {funnel:_,promotions:__,attribution:___,...basic}=data;return basic;
+ }
  if(a.action==='read')return getAdmin(a.page??1,a.query??'',a.kind,a);
  const result=transaction(d=>{
  const current=read(d);

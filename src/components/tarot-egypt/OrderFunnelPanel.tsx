@@ -8,7 +8,7 @@ import {tx} from './LiveShared';
 export function OrderFunnelPanel({locale, report, onNavigate}: {
   locale: Lang;
   report: OrderFunnel;
-  onNavigate: () => void;
+  onNavigate?: () => void;
 }) {
   const t = (ar: string, en: string) => tx(locale, ar, en);
   const number = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-GB');
@@ -34,10 +34,10 @@ export function OrderFunnelPanel({locale, report, onNavigate}: {
             {t('الطلبات المنشأة خلال الفترة المحددة والمراحل التي وصلت إليها حتى الآن.', 'Orders created in the selected period and milestones reached to date.')}
           </p>
         </div>
-        <button type="button" onClick={onNavigate}
+        {onNavigate&&<button type="button" onClick={onNavigate}
           className="min-h-11 inline-flex items-center gap-2 rounded-xl border px-3 text-sm hover:border-[#806335] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#806335]">
           {t('إدارة الطلبات', 'Manage orders')} <ArrowUpRight size={16} aria-hidden="true"/>
-        </button>
+        </button>}
       </header>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <ol className="space-y-4 min-w-0">
