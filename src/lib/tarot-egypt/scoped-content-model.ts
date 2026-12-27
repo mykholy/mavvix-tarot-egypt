@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {adPixelSettingsSchema} from './ad-pixel-settings';
 import {lunarZodiacSchema} from './lunar-zodiac';
 import {configSchema,faqSchema,zodiacSchema,articleSchema,blockSchema,slideSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=faqSchema.shape.id,copy=faqSchema.omit({id:true}).strict();
@@ -12,6 +13,8 @@ export type ArticleBody=z.infer<typeof articleBodySchema>&Pick<z.infer<typeof ar
 export const homeDraftSchema=blockSchema.pick({id:true,title:true,description:true}).strict();
 export type HomeDraft=z.infer<typeof homeDraftSchema>;
 export const contentActionSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('adPixelRead')}).strict(),
+ z.object({action:z.literal('adPixelSave'),revision,value:adPixelSettingsSchema}).strict(),
  z.object({action:z.literal('scheduleRead')}).strict(),
  z.object({action:z.literal('scheduleSave'),revision,value:scheduleValueSchema}).strict(),
  z.object({action:z.literal('contentLunarRead')}).strict(),

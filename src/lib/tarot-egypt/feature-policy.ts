@@ -54,6 +54,7 @@ export function actionFeature(action:unknown):FeatureKey|undefined{
  if(action.startsWith('review'))return 'reviews';
  if(action.startsWith('contentFaq'))return 'faq';
  if(action==='scheduleRead'||action==='scheduleSave')return 'schedule';
+ if(action.startsWith('adPixel'))return 'adPixels';
  if(action.startsWith('contentLunar'))return 'lunarZodiac';
  if(action.startsWith('contentZodiac'))return 'zodiac';
  if(action.startsWith('contentArticle'))return 'articles';

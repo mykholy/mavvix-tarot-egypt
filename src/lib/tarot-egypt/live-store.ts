@@ -22,6 +22,7 @@ import type {RecoveryAction} from './recovery-model';
 import {ensureMediaTables,organizeMedia,restoreReferencedMedia} from './media-store';
 import type {MediaAction,MediaListing} from './media-model';
 import {isDeepStrictEqual} from 'node:util';
+import {defaultAdPixels,pixelKeys} from './ad-pixel-settings';
 import {lunarSettings} from './lunar-zodiac';
 import {ensureReviewTables,reviewAction} from './review-store';
 import type {ReviewAction} from './review-model';
@@ -251,6 +252,7 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
 
 export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
+ if(a.action==='adPixelRead'){if(!featureFlags().adPixels)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:config.adPixels??defaultAdPixels()};}
  if(a.action==='scheduleRead'){if(!featureFlags().schedule)return {error:'featureDisabled'};const {revision,config:{week,exceptions,step,bookingHorizon}}=read();return {revision,value:{week,exceptions,step,bookingHorizon}};}
  if(a.action==='contentLunarRead'){if(!featureFlags().lunarZodiac)return {error:'featureDisabled'};const {revision,config}=read();return {revision,value:lunarSettings(config.lunarZodiac)};}
  if(a.action==='contentArticleRead'){const {revision,config}=read();return {revision,rows:(config.articles??[]).map(({id,title,excerpt,category,visible,image})=>({id,title,excerpt,category,visible,image}))};}
@@ -261,6 +263,28 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  return transaction(d=>{
   const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
   const config=structuredClone(current.config);
+  if(a.action==='adPixelSave'){
+   const flags=featureFlags();if(!flags.adPixels)return {error:'featureDisabled'};
+   const before=config.adPixels??defaultAdPixels(),after=a.value,can=(p:string)=>actorCanCapability(actor,p);
+   const copyChanged=!isDeepStrictEqual([before.heading,before.description,before.cta],[after.heading,after.description,after.cta]);
+   const mediaChanged=(before.image??null)!==(after.image??null);
+   if(before.enabled!==after.enabled&&!can('adPixelPublish')||copyChanged&&!can('adPixelCopyEdit')||mediaChanged&&(!flags.media||!can('adPixelMediaEdit')))return {error:'forbidden'};
+   if(mediaChanged&&after.image&&(!d.prepare('SELECT 1 FROM tarot_media WHERE id=?').get(after.image)||d.prepare('SELECT 1 FROM tarot_media_archive WHERE media_id=?').get(after.image)))return {error:'invalid'};
+   for(const key of pixelKeys){
+    const old=before[key],next=after[key],prefix='adPixel'+({meta:'Meta',tiktok:'Tiktok',snap:'Snap'}[key]);
+    const idChanged=old.id!==next.id;
+    if(idChanged&&!can(prefix+'Id'))return {error:'forbidden'};
+    const reset=copyChanged||mediaChanged||idChanged;
+    if(reset){if(next.approved||next.enabled)return {error:'forbidden'};}
+    else {
+     if(old.approved!==next.approved&&!can(prefix+'Approval'))return {error:'forbidden'};
+     const safetyDisable=old.approved&&!next.approved&&!next.enabled;
+     if(old.enabled!==next.enabled&&!safetyDisable&&!can(prefix+'Enable'))return {error:'forbidden'};
+    }
+   }
+   config.adPixels=after;const parsed=configSchema.safeParse(config);if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error)};
+   const result=saveConfig(d,current,a.revision,parsed.data,actor,a.action,'adPixels');return 'error'in result?result:{ok:true,revision:current.revision+1};
+  }
   if(a.action==='scheduleSave'){
    if(!featureFlags().schedule)return {error:'featureDisabled'};
    const next=a.value,can=(key:string)=>actorCanCapability(actor,key);
