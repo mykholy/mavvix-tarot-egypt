@@ -32,6 +32,7 @@ export function actorCanReadFinance(actor:AdminActor){return !actor.customRole||
 export function actorCanAction(actor:AdminActor,action:string,reference?:string,status?:string){
  if(actor.role==='owner')return true;
  if(action==='staffOrderList'||action==='staffOrderRead')return actorCanReadOrders(actor);
+ if(action==='staffBulkPreview'||action==='staffBulkApply')return actorCanBulkOrder(actor,status);
  if(action==='staffOrderExport')return actorCanCapability(actor,'orderExport');
  if(action==='analytics')return actorCanCapability(actor,'analyticsOverviewRead');
  if(reference?.startsWith('TE-B-')&&action==='status')return actorCanCapability(actor,bookingStatusCapability(status));
@@ -58,4 +59,9 @@ export function actorCanCatalogAction(actor:AdminActor|undefined,action:string){
  if(action==='catalogProductEditorCreate')return actorCanCapability(actor,'catalogProductCreate');
  if(action==='catalogProductEditorSave')return ['Edit','SkuEdit','FulfillmentEdit','RequestOnlyEdit','FeaturedEdit','IllustrativeEdit','InlineMediaEdit','MediaEdit','RichEdit','DetailsEdit','GalleryEdit','RecommendationsEdit','Price','Stock','Publish','VariantStructure','VariantSku','VariantMediaEdit','VariantPrice','VariantStock','VariantPublish'].some(s=>actorCanCapability(actor,'catalogProduct'+s));
  return action==='catalogProductVariationsSave'?['Structure','Sku','MediaEdit','Price','Stock','Publish'].some(s=>actorCanCapability(actor,'catalogProductVariant'+s)):actorCanCapability(actor,action);
+}
+
+export function actorCanBulkOrder(actor:AdminActor|undefined,target?:string){
+ if(!actor||(target!=='confirmed'&&target!=='processing'))return false;
+ return actor.role==='owner'||actorCanReadOrders(actor)&&actorCanCapability(actor,target==='confirmed'?'orderBulkConfirm':'orderBulkProcess')&&actorCanCapability(actor,target==='confirmed'?'orderConfirm':'orderProcess');
 }

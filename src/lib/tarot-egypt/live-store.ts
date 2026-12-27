@@ -33,7 +33,7 @@ import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cair
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
-import {actorCanAction,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
+import {actorCanAction,actorCanBulkOrder,actorCanCapability,actorCanCatalogAction,actorCanReadOrders,actorCanReadCustomer,actorCanReadFinance,type AdminActor,type StaffAction} from './staff-model';
 import type {ScopedMarketingAction} from './scoped-marketing-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
@@ -193,9 +193,9 @@ export function mutatePublic(a:PublicAction,accountId?:string){
  });
 }
 function orderDetails(d:DatabaseSync,reference:string){const row=d.prepare("SELECT * FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);if(!row)return {error:'notFound'};const phoneHash=String(row.phone_hash);const stats=d.prepare("SELECT count(*) AS total,coalesce(sum(status='completed'),0) AS completed,coalesce(sum(status='cancelled'),0) AS cancelled FROM tarot_requests WHERE phone_hash=? AND kind='order'").get(phoneHash)!;const history=d.prepare("SELECT reference,status,created_at FROM tarot_requests WHERE phone_hash=? AND kind='order' ORDER BY created_at DESC LIMIT 50").all(phoneHash).map(x=>({reference:String(x.reference),status:String(x.status),createdAt:String(x.created_at)}));const events=d.prepare('SELECT status,at FROM tarot_status_history WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({status:String(x.status),at:String(x.at)}));const notes=d.prepare('SELECT id,note,at FROM tarot_order_notes WHERE reference=? ORDER BY id DESC LIMIT 100').all(reference).map(x=>({id:Number(x.id),note:String(x.note),at:String(x.at)}));const tag=String(d.prepare('SELECT tag FROM tarot_customer_tags WHERE phone_hash=?').get(phoneHash)?.tag??'standard');return {stats:{total:Number(stats.total),completed:Number(stats.completed),cancelled:Number(stats.cancelled)},history,events,notes,tag};}
-function bulkOrderPreview(d:DatabaseSync,a:{references:string[];target:'confirmed'|'processing'}){
+function bulkOrderPreview(d:DatabaseSync,a:{references:string[];target:'confirmed'|'processing'},actorScope='owner'){
  const rows=a.references.slice().sort().map(reference=>{const row=d.prepare("SELECT status,updated_at,payload FROM tarot_requests WHERE reference=? AND kind='order'").get(reference);return {reference,status:row?String(row.status):'missing',updated:row?String(row.updated_at):'',payload:row?String(row.payload):'',eligible:!!row&&row.status===(a.target==='confirmed'?'pending':'confirmed')&&!JSON.parse(String(row.payload)).refundedAmount}});
- return {rows:rows.map(({reference,status,eligible})=>({reference,status,eligible})),eligible:rows.filter(row=>row.eligible).length,token:hash(JSON.stringify([a.target,rows]))};
+ return {rows:rows.map(({reference,status,eligible})=>({reference,status,eligible})),eligible:rows.filter(row=>row.eligible).length,token:hash(JSON.stringify([actorScope,a.target,rows]))};
 }
 
 function saveConfig(d:DatabaseSync,current:{revision:number;config:LiveConfig},revision:number,config:LiveConfig,actor:AdminActor|undefined,auditAction:string,auditTarget:string){
@@ -539,10 +539,13 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
 
 export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  if(actor?.role!=='owner'&&a.action==='status'&&(!actor||!actorCanAction(actor,a.action,a.reference,a.status)))return {error:'forbidden'};
- if(a.action==='ownerBulkPreview'||a.action==='ownerBulkApply'){
-  if(actor?.role!=='owner')return {error:'forbidden'};
-  if(a.action==='ownerBulkPreview')return bulkOrderPreview(db(),a);
-  return transaction(d=>{const preview=bulkOrderPreview(d,a);if(preview.token!==a.token||preview.eligible!==a.references.length)return {error:'transition'};
+ if(a.action==='ownerBulkPreview'||a.action==='ownerBulkApply'||a.action==='staffBulkPreview'||a.action==='staffBulkApply'){
+  const scoped=a.action==='staffBulkPreview'||a.action==='staffBulkApply';
+  if(!actor||(!scoped&&actor.role!=='owner')||(scoped&&!actorCanBulkOrder(actor,a.target)))return {error:'forbidden'};
+  if(!featureFlags().orders)return {error:'featureDisabled'};
+  const actorScope=scoped?'staff:'+actor.id:'owner';
+  if(a.action==='ownerBulkPreview'||a.action==='staffBulkPreview')return bulkOrderPreview(db(),a,actorScope);
+  return transaction(d=>{const preview=bulkOrderPreview(d,a,actorScope);if(preview.token!==a.token||preview.eligible!==a.references.length)return {error:'transition'};
    const now=new Date().toISOString();
    for(const reference of a.references){d.prepare('UPDATE tarot_requests SET status=?,updated_at=? WHERE reference=?').run(a.target,now,reference);d.prepare('INSERT INTO tarot_status_history(reference,status,at) VALUES(?,?,?)').run(reference,a.target,now);reconcileLoyalty(d,reference,now);recordAudit(d,actor,'status:'+a.target,reference)}
    return {updated:a.references.length};
