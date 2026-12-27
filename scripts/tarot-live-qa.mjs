@@ -364,7 +364,7 @@ try{
  const fullSlideAfter=await successful(operator,{action:'contentSlideRead'});assert.deepEqual(fullSlideAfter.value,{...fullSlideBefore.value,autoplay:!fullSlideBefore.value.autoplay});
  await successful(operator,{action:'contentSlideSave',revision:fullSlideAfter.revision,value:fullSlideBefore.value});
  await successful(operator,{action:'staffRoleUpdate',id:fullSlideRole.id,name:'QA full slide editor',permissions:['contentSlideRead']});assert.equal((await api(fullSlideCtx,{action:'contentSlideRead'})).status(),401);
- await successful(fullSlideCtx,{action:'login',email:'custom@example.invalid',password:staffPw});await fullSlidePage.goto(a+'?section=slides');assert.equal(await fullSlidePage.getByRole('button',{name:'Save changes',exact:true}).count(),0);
+ await successful(fullSlideCtx,{action:'login',email:'custom@example.invalid',password:staffPw});await fullSlidePage.goto(a+'?section=slides');await fullSlidePage.getByTestId('shared-slide-editor').waitFor();assert.equal(await fullSlidePage.getByRole('button',{name:'Save changes',exact:true}).count(),0);
  }finally{await fullSlideCtx.close();await successful(operator,{action:'staffRoleAssign',staffId:customStaff.id,roleId:null});await successful(operator,{action:'staffRoleDelete',id:fullSlideRole.id});}
  pass('Shared slider editor: parity with owner, separate read/link/autoplay, direct API guard and role revocation');
  const settingBefore=await successful(operator,{action:'read'});const settingRole=await successful(operator,{action:'staffRoleCreate',name:'QA Public contact',permissions:['settingsContactRead','settingsContactEdit']});await successful(operator,{action:'staffRoleAssign',staffId:customStaff.id,roleId:settingRole.id});const settingCtx=await browser.newContext({baseURL:base,extraHTTPHeaders:{'X-Real-IP':'192.0.2.199'}});await successful(settingCtx,{action:'login',email:'custom@example.invalid',password:staffPw});const settingList=await successful(settingCtx,{action:'settingsContactRead'});assert.deepEqual(Object.keys(settingList.copy).sort(),['address','email','phone']);assert.equal((await api(settingCtx,{action:'settingsShippingRead'})).status(),403);assert.equal((await api(settingCtx,{action:'settingsContactEdit',revision:settingList.revision,copy:{...settingList.copy,whatsapp:'201000000000'}})).status(),422);const settingPage=await settingCtx.newPage();await settingPage.setViewportSize({width:390,height:900});await settingPage.goto(a);await settingPage.getByRole('heading',{name:'Store settings',exact:true}).waitFor();await settingPage.getByLabel('Address in English').fill('QA contact address');await settingPage.getByRole('button',{name:'Save settings',exact:true}).click();await settingPage.getByRole('button',{name:'Confirm save',exact:true}).click();await settingPage.getByText('Settings saved',{exact:true}).waitFor();const settingSaved=await successful(operator,{action:'read'});assert.equal(settingSaved.config.address.en,'QA contact address');assert.deepEqual(settingSaved.config.payment,settingBefore.config.payment);assert.equal(settingSaved.config.whatsapp,settingBefore.config.whatsapp);assert.equal((await api(settingCtx,{action:'settingsContactEdit',revision:settingList.revision,copy:settingList.copy})).status(),409);assert.equal(await settingPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await successful(operator,{action:'settingsContactEdit',revision:settingSaved.revision,copy:settingList.copy});await successful(operator,{action:'staffRoleAssign',staffId:customStaff.id,roleId:null});await successful(operator,{action:'staffRoleDelete',id:settingRole.id});await settingCtx.close();pass('Scoped settings: contact whitelist, payment unchanged, denied shipping, stale revision and mobile editor');
@@ -789,7 +789,7 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   const ownerGrowth=await successful(restart,{action:'growthRead'}),staffGrowth=await successful(growthLoyaltyCtx,{action:'growthRead'});assert.deepEqual(staffGrowth,{metrics:{categories:ownerGrowth.metrics.categories}});
   assert.equal((await api(growthLoyaltyCtx,{action:'read'})).status(),403);
   const growthLoyaltyPage=await growthLoyaltyCtx.newPage();await growthLoyaltyPage.setViewportSize({width:1440,height:900});await growthLoyaltyPage.goto('/en/admin?section=growth');const growthPanel=growthLoyaltyPage.getByTestId('growth-studio');await growthPanel.waitFor();assert.equal(await growthPanel.getByRole('button',{name:/Categories & collections/}).count(),1);assert.equal(await growthPanel.getByRole('button',{name:/Campaign pages|Manage advertising pixels|Offers & discounts/}).count(),0);
-  await growthLoyaltyPage.goto('/en/admin?section=loyalty');const loyaltyPanel=growthLoyaltyPage.getByTestId('loyalty-editor');await loyaltyPanel.waitFor();assert.equal(await loyaltyPanel.getByRole('checkbox').count(),0);assert.equal(await loyaltyPanel.getByRole('textbox').count(),1);await loyaltyPanel.getByLabel('Item spend per point (EGP)',{exact:true}).fill(String(spend/100));await growthLoyaltyPage.getByRole('button',{name:'Save changes',exact:true}).click();await growthLoyaltyPage.getByText('Saved',{exact:true}).waitFor();
+  await growthLoyaltyPage.getByRole('button',{name:'Loyalty points',exact:true}).click();const loyaltyPanel=growthLoyaltyPage.getByTestId('loyalty-editor');await loyaltyPanel.waitFor();assert.equal(await loyaltyPanel.getByRole('checkbox').count(),0);assert.equal(await loyaltyPanel.getByRole('textbox').count(),1);await loyaltyPanel.getByLabel('Item spend per point (EGP)',{exact:true}).fill(String(spend/100));assert.equal(await growthLoyaltyPage.evaluate(()=>{const event=new Event('beforeunload',{cancelable:true});window.dispatchEvent(event);return event.defaultPrevented}),true);growthLoyaltyPage.once('dialog',d=>d.dismiss());await growthLoyaltyPage.goBack();await loyaltyPanel.waitFor();assert.equal(await loyaltyPanel.getByLabel('Item spend per point (EGP)',{exact:true}).inputValue(),String(spend/100));growthLoyaltyPage.once('dialog',d=>d.dismiss());await growthLoyaltyPage.getByRole('button',{name:'Logout',exact:true}).click();assert.equal(await loyaltyPanel.getByLabel('Item spend per point (EGP)',{exact:true}).inputValue(),String(spend/100));await growthLoyaltyPage.getByRole('button',{name:'Save changes',exact:true}).click();await growthLoyaltyPage.getByText('Saved',{exact:true}).waitFor();
   const updated=await successful(restart,{action:'loyaltyRead'});assert.deepEqual(updated.value,{...original,spendPerPoint:spend});
   assert.equal((await api(growthLoyaltyCtx,{action:'loyaltySave',revision:growthLoyaltyOriginal.revision,value:original})).status(),409);
   await successful(restart,{action:'staffRoleUpdate',id:growthLoyaltyRole.id,name:'QA growth loyalty read',permissions:['loyaltyRead']});assert.equal((await api(growthLoyaltyCtx,{action:'loyaltySave',revision:updated.revision,value:original})).status(),401);
@@ -883,7 +883,7 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
  const subordinateRole=await successful(restart,{action:'staffRoleCreate',name:'QA subordinate FAQ',permissions:['contentFaqRead']});
  const subordinateEmptyRole=await successful(restart,{action:'staffRoleCreate',name:'QA subordinate empty role',permissions:[]});
  const delegateStaffCtx=await browser.newContext({baseURL:base,extraHTTPHeaders:{'X-Real-IP':'198.51.100.243'}});
- let subordinateId;
+ let subordinateId,revocationId;
  try{
   await successful(restart,{action:'staffRoleAssign',staffId:delegateStaffAccount.id,roleId:delegateStaffRole.id});
   await successful(delegateStaffCtx,{action:'login',email:delegateStaffEmail,password:delegateStaffPw});
@@ -906,6 +906,7 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   for(const payload of [{action:'staffRoleAssign',staffId:subordinateId,roleId:delegateStaffRole.id},{action:'staffRoleAssign',staffId:subordinateId,roleId:null},{action:'staffRoleUpdate',id:subordinateEmptyRole.id,name:'QA subordinate empty role',permissions:['contentFaqRead']}]){
    const rejected=await api(restart,payload);assert.equal(rejected.status(),409);assert.equal((await rejected.json()).error,'credentialHandoffRequired');
   }
+  const sameReset=await api(restart,{action:'staffUpdate',id:subordinateId,password:newStaffPayload.password});assert.equal(sameReset.status(),409);assert.equal((await sameReset.json()).error,'credentialHandoffRequired');
   const handoffPassword=randomUUID()+randomUUID();
   await successful(restart,{action:'staffUpdate',id:subordinateId,password:handoffPassword,active:true});
   await successful(restart,{action:'staffRoleAssign',staffId:subordinateId,roleId:delegateStaffRole.id});
@@ -913,13 +914,29 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   try{assert.equal((await api(handoffCtx,{action:'login',email:newStaffPayload.email,password:newStaffPayload.password})).status(),401);await successful(handoffCtx,{action:'login',email:newStaffPayload.email,password:handoffPassword});assert.equal((await api(delegateStaffCtx,{action:'staffUpdate',id:subordinateId,password:newStaffPayload.password})).status(),403);}
   finally{await handoffCtx.close();await successful(restart,{action:'staffUpdate',id:subordinateId,active:false});}
   pass('Delegated credential handoff: role expansion and preset restoration rejected until owner resets password; old credential unusable');
-  await successful(restart,{action:'staffRoleUpdate',id:delegateStaffRole.id,name:'QA team manager',permissions:['staffDirectoryRead','contentFaqRead']});
+  const lifecycleEmail='qa-subordinate-lifecycle-'+randomUUID()+'@example.invalid',lifecyclePw=randomUUID()+randomUUID(),ownerResetPw=randomUUID()+randomUUID(),secondDelegatePw=randomUUID()+randomUUID();
+  revocationId=(await successful(delegateStaffCtx,{action:'staffCreate',name:'QA credential lifecycle',email:lifecycleEmail,password:lifecyclePw,role:'support',customRoleId:subordinateRole.id})).id;
+  const lifecycleCtx=await browser.newContext({baseURL:base,extraHTTPHeaders:{'X-Real-IP':'203.0.113.253'}});
+  try{
+   await successful(lifecycleCtx,{action:'login',email:lifecycleEmail,password:lifecyclePw});await successful(lifecycleCtx,{action:'contentFaqRead'});
+   await successful(restart,{action:'staffUpdate',id:delegateStaffAccount.id,active:false});
+   assert.equal((await api(lifecycleCtx,{action:'contentFaqRead'})).status(),401);
+   assert.equal((await api(lifecycleCtx,{action:'login',email:lifecycleEmail,password:lifecyclePw})).status(),401);
+   assert.equal((await api(restart,{action:'staffUpdate',id:revocationId,active:true})).status(),409);
+   await successful(restart,{action:'staffUpdate',id:revocationId,password:ownerResetPw,active:true});await successful(lifecycleCtx,{action:'login',email:lifecycleEmail,password:ownerResetPw});
+   await successful(restart,{action:'staffUpdate',id:delegateStaffAccount.id,active:true});await successful(delegateStaffCtx,{action:'login',email:delegateStaffEmail,password:delegateStaffPw});
+   await successful(delegateStaffCtx,{action:'staffUpdate',id:revocationId,password:secondDelegatePw});assert.equal((await api(lifecycleCtx,{action:'contentFaqRead'})).status(),401);
+   await successful(restart,{action:'staffRoleUpdate',id:delegateStaffRole.id,name:'QA team manager',permissions:['staffDirectoryRead','contentFaqRead']});
+   assert.equal((await api(lifecycleCtx,{action:'login',email:lifecycleEmail,password:secondDelegatePw})).status(),401);
+   assert.equal((await api(restart,{action:'staffUpdate',id:revocationId,password:secondDelegatePw,active:true})).status(),409);
+   pass('Delegated credential lifecycle: disable or narrow manager revokes subordinate password and sessions; owner must reset to a different password');
+  }finally{await lifecycleCtx.close();}
   assert.equal((await api(delegateStaffCtx,{action:'staffUpdate',id:subordinateId,active:true})).status(),401);
   await successful(delegateStaffCtx,{action:'login',email:delegateStaffEmail,password:delegateStaffPw});
   assert.equal((await api(delegateStaffCtx,{action:'staffUpdate',id:subordinateId,active:true})).status(),403);
   assert.equal((await api(delegateStaffCtx,{action:'staffAudit'})).status(),403);
   await delegatedStaffPage.goto('/en/admin?section=staff');await delegatedStaffPage.getByTestId('staff-directory').waitFor();assert.equal(await delegatedStaffPage.getByTestId('staff-create').count(),0);
- }finally{await delegateStaffCtx.close();if(subordinateId)await successful(restart,{action:'staffUpdate',id:subordinateId,active:false});await successful(restart,{action:'staffUpdate',id:delegateStaffAccount.id,active:false});}
+ }finally{await delegateStaffCtx.close();if(revocationId)await successful(restart,{action:'staffUpdate',id:revocationId,active:false});if(subordinateId)await successful(restart,{action:'staffUpdate',id:subordinateId,active:false});await successful(restart,{action:'staffUpdate',id:delegateStaffAccount.id,active:false});}
 
  const scopedCampaignOriginal=await successful(restart,{action:'campaignRead'});assert.equal((await api(visitor,{action:'campaignRead'})).status(),401);
  const scopedCampaignPw=randomUUID()+randomUUID(),scopedCampaignEmail='qa-campaign-staff-'+randomUUID()+'@example.invalid';

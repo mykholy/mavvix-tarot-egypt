@@ -9,8 +9,13 @@ export function ensureCustomRoleTables(d:DatabaseSync){
  CREATE TABLE IF NOT EXISTS tarot_staff_custom_roles(id TEXT PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE UNIQUE,permissions TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_staff_custom_assignments(staff_id TEXT PRIMARY KEY REFERENCES tarot_staff(id) ON DELETE CASCADE,role_id TEXT NOT NULL REFERENCES tarot_staff_custom_roles(id) ON DELETE RESTRICT);
  CREATE INDEX IF NOT EXISTS tarot_staff_custom_role_assignments ON tarot_staff_custom_assignments(role_id);
- CREATE TABLE IF NOT EXISTS tarot_staff_delegated_credentials(staff_id TEXT PRIMARY KEY REFERENCES tarot_staff(id) ON DELETE CASCADE);
+ CREATE TABLE IF NOT EXISTS tarot_staff_delegated_credentials(staff_id TEXT PRIMARY KEY REFERENCES tarot_staff(id) ON DELETE CASCADE,delegate_id TEXT,revoked INTEGER NOT NULL DEFAULT 0);
  `);
+ // Existing delegated passwords without provenance cannot be safely attributed.
+ const columns=new Set(d.prepare('PRAGMA table_info(tarot_staff_delegated_credentials)').all().map(row=>String(row.name)));
+ if(!columns.has('delegate_id'))d.exec('ALTER TABLE tarot_staff_delegated_credentials ADD COLUMN delegate_id TEXT');
+ if(!columns.has('revoked'))d.exec('ALTER TABLE tarot_staff_delegated_credentials ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0');
+ revokeDelegatedCredentials(d,null);
  // Combined home grants previously covered both sections and slides. Split only
  // the old basic rights, once. Advanced link/autoplay rights remain opt-in.
  const migration='systemSlidesPermissionsV1';
@@ -41,9 +46,20 @@ export function readAssignedRole(d:DatabaseSync,staffId:string):CustomRole|null{
  return row?role(row):null;
 }
 // A password known to a delegated administrator must not be usable with expanded privileges.
-export function delegatedCredential(d:DatabaseSync,staffId:string,byDelegate:boolean){
- if(byDelegate)d.prepare('INSERT OR IGNORE INTO tarot_staff_delegated_credentials(staff_id) VALUES(?)').run(staffId);
+export function delegatedCredential(d:DatabaseSync,staffId:string,delegateId:string|null){
+ if(delegateId)d.prepare('INSERT INTO tarot_staff_delegated_credentials(staff_id,delegate_id,revoked) VALUES(?,?,0) ON CONFLICT(staff_id) DO UPDATE SET delegate_id=excluded.delegate_id,revoked=0').run(staffId,delegateId);
  else d.prepare('DELETE FROM tarot_staff_delegated_credentials WHERE staff_id=?').run(staffId);
+}
+export function revokeDelegatedCredentials(d:DatabaseSync,delegateId:string|null){
+ const rows=d.prepare('SELECT staff_id FROM tarot_staff_delegated_credentials WHERE delegate_id IS ? AND revoked=0').all(delegateId);
+ const now=new Date().toISOString();
+ for(const row of rows){
+  const id=String(row.staff_id);
+  d.prepare('UPDATE tarot_staff_delegated_credentials SET revoked=1 WHERE staff_id=?').run(id);
+  d.prepare('UPDATE tarot_staff SET active=0,updated_at=? WHERE id=?').run(now,id);
+  d.prepare('DELETE FROM tarot_staff_sessions WHERE staff_id=?').run(id);
+  d.prepare('INSERT INTO tarot_admin_audit(actor_id,action,target,at) VALUES(?,?,?,?)').run('system','staffCredentialRevoked',id,now);
+ }
 }
 export function needsCredentialHandoff(d:DatabaseSync,staffId:string,roleId:string|null){
  if(!d.prepare('SELECT 1 FROM tarot_staff_delegated_credentials WHERE staff_id=?').get(staffId))return false;
@@ -56,11 +72,13 @@ export function manageCustomRoles(d:DatabaseSync,a:CustomRoleAction,actor:AdminA
  if(a.action==='staffRoleList')return {roles:d.prepare('SELECT id,name,permissions FROM tarot_staff_custom_roles ORDER BY name,id').all().map(role)};
  if(a.action==='staffRoleAssign'){
   if(!d.prepare('SELECT 1 FROM tarot_staff WHERE id=?').get(a.staffId))return {error:'notFound'};
+  const previous=readAssignedRole(d,a.staffId);
   if(a.roleId){
    const error=validateSelectedRole(d,a.roleId,a.expectedRole);if(error)return {error};
    if(needsCredentialHandoff(d,a.staffId,a.roleId))return {error:'credentialHandoffRequired'};
    d.prepare('INSERT INTO tarot_staff_custom_assignments VALUES(?,?) ON CONFLICT(staff_id) DO UPDATE SET role_id=excluded.role_id').run(a.staffId,a.roleId);
   }else {if(needsCredentialHandoff(d,a.staffId,null))return {error:'credentialHandoffRequired'};d.prepare('DELETE FROM tarot_staff_custom_assignments WHERE staff_id=?').run(a.staffId);}
+  if(previous?.id!==(a.roleId??undefined))revokeDelegatedCredentials(d,a.staffId);
   d.prepare('DELETE FROM tarot_staff_sessions WHERE staff_id=?').run(a.staffId);audit(a.action,a.staffId);return {ok:true};
  }
  if(a.action==='staffRoleCreate'){
@@ -76,6 +94,7 @@ export function manageCustomRoles(d:DatabaseSync,a:CustomRoleAction,actor:AdminA
   if(d.prepare('SELECT 1 FROM tarot_staff_custom_roles WHERE name=? AND id!=?').get(a.name,a.id))return {error:'duplicateRole'};
   const previous=listCustomRoles(d).find(r=>r.id===a.id)!;
   if(a.permissions.some(p=>!previous.permissions.includes(p))&&d.prepare('SELECT 1 FROM tarot_staff_custom_assignments a JOIN tarot_staff_delegated_credentials c ON c.staff_id=a.staff_id WHERE a.role_id=? LIMIT 1').get(a.id))return {error:'credentialHandoffRequired'};
+  if(previous.permissions.some(p=>!a.permissions.includes(p)))for(const row of d.prepare('SELECT staff_id FROM tarot_staff_custom_assignments WHERE role_id=?').all(a.id))revokeDelegatedCredentials(d,String(row.staff_id));
   d.prepare('UPDATE tarot_staff_custom_roles SET name=?,permissions=? WHERE id=?').run(a.name,JSON.stringify(a.permissions),a.id);
   d.prepare('DELETE FROM tarot_staff_sessions WHERE staff_id IN (SELECT staff_id FROM tarot_staff_custom_assignments WHERE role_id=?)').run(a.id);
  }
