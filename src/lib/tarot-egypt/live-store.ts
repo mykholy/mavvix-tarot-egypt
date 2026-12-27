@@ -549,6 +549,16 @@ export function mutateAdmin(a:AdminAction,actor?:AdminActor){
   });
  }
  if(a.action==='ownerCustomerList'){if(actor?.role!=='owner')return {error:'forbidden'};return customerDirectory(db(),a);}
+ if(a.action==='staffOrderRead'){
+  if(!actor||!actorCanReadOrders(actor)||!featureFlags().orders)return {error:'forbidden'};
+  const result=readOwnerOrder(db(),a.reference);if('error'in result)return result;
+  const canCustomer=actorCanReadCustomer(actor),canFinance=actorCanReadFinance(actor),canShipping=actorCanCapability(actor,'shipmentRead'),canHistory=canCustomer&&actorCanAction(actor,'orderDetails',a.reference);
+  const p=result.record.payload as Record<string,unknown>;
+  // Deliberately project operational fields, never forward the unfiltered owner snapshot.
+  const payload={needsShipping:p.needsShipping,subtotal:p.subtotal,grossSubtotal:p.grossSubtotal,shipping:p.shipping,total:p.total,discount:p.discount,items:actor.customRole||canCustomer?p.items:undefined,...(canCustomer?{customer:p.customer,address:p.address,delivery:p.delivery}:{}),...(canFinance?{paymentMethod:p.paymentMethod,paymentStatus:p.paymentStatus,paymentVerifiedAt:p.paymentVerifiedAt,refundedAmount:p.refundedAmount}:{}),...(actorCanCapability(actor,'paymentProofRead')?{proofSubmitted:p.proofSubmitted===true}:{})};
+  const c=result.customer;
+  return {record:{...result.record,payload},...(canShipping?{delivery:result.delivery}:{}),...(canHistory?{customer:{total:c.total,completed:c.completed,cancelled:c.cancelled,...(canShipping?{delivered:c.delivered,returned:c.returned,dispatched:c.dispatched,unrecorded:c.unrecorded,notRequired:c.notRequired}:{}),...(canFinance?{verifiedValue:c.verifiedValue}:{}),history:c.history.map(({reference,createdAt,status,delivery,total})=>({reference,createdAt,status,...(canShipping?{delivery}:{}),...(canFinance?{total}:{})}))}}:{}),...(actorCanCapability(actor,'analyticsAdvancedRead')&&featureFlags().advancedAnalytics?{campaign:result.campaign}:{})};
+ }
  if(a.action==='staffOrderList'||a.action==='staffOrderExport'){
   if(!actor||!actorCanReadOrders(actor)||!featureFlags().orders)return {error:'forbidden'};
   const customer=actorCanReadCustomer(actor),finance=actorCanReadFinance(actor),shipping=actorCanCapability(actor,'shipmentRead');
