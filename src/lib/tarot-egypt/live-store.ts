@@ -395,7 +395,7 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
      const prior=previous??campaignSectionDraft(section.id);
      if(!same([prior.title,prior.body],[section.title,section.body])&&!can('campaignSectionCopyEdit')||prior.layout!==section.layout&&!can('campaignSectionLayoutEdit')||!same(prior.cta,section.cta)&&!can('campaignSectionCtaEdit')||!same(prior.content,section.content)&&!can('campaignSectionRichEdit'))return {error:'forbidden'};
      const imageError=media([prior.image],[section.image],'campaignSectionImageEdit');if(imageError)return {error:imageError};
-     const inlineError=media(wysiwygImages(prior.content),wysiwygImages(section.content),'campaignSectionInlineMediaEdit');if(inlineError)return {error:inlineError};
+     for(const lang of ['ar','en'] as const){const singleLanguageImages=(content:typeof section.content)=>content?wysiwygImages({ar:content[lang],en:[]}):[];const inlineError=media(singleLanguageImages(prior.content),singleLanguageImages(section.content),'campaignSectionInlineMediaEdit');if(inlineError)return {error:inlineError};}
     }
    }
    const next=items.map(i=>i.campaign);if(same(before,next))return {ok:true,revision:current.revision};

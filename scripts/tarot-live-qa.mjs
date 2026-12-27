@@ -902,6 +902,17 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   await successful(delegateStaffCtx,{action:'staffUpdate',id:subordinateId,name:'QA subordinate edited',active:false});
   const delegatedStaffPage=await delegateStaffCtx.newPage();await delegatedStaffPage.goto('/en/admin?section=staff');await delegatedStaffPage.getByTestId('staff-directory').waitFor();await delegatedStaffPage.getByText('QA subordinate edited',{exact:true}).waitFor();
   assert.equal(await delegatedStaffPage.getByTestId('staff-create').count(),1);assert.equal(await delegatedStaffPage.getByTestId('role-permission-matrix').count(),0);
+  // A delegated password may not cross an expanded authorization boundary.
+  for(const payload of [{action:'staffRoleAssign',staffId:subordinateId,roleId:delegateStaffRole.id},{action:'staffRoleAssign',staffId:subordinateId,roleId:null},{action:'staffRoleUpdate',id:subordinateEmptyRole.id,name:'QA subordinate empty role',permissions:['contentFaqRead']}]){
+   const rejected=await api(restart,payload);assert.equal(rejected.status(),409);assert.equal((await rejected.json()).error,'credentialHandoffRequired');
+  }
+  const handoffPassword=randomUUID()+randomUUID();
+  await successful(restart,{action:'staffUpdate',id:subordinateId,password:handoffPassword,active:true});
+  await successful(restart,{action:'staffRoleAssign',staffId:subordinateId,roleId:delegateStaffRole.id});
+  const handoffCtx=await browser.newContext({baseURL:base,extraHTTPHeaders:{'X-Real-IP':'203.0.113.251'}});
+  try{assert.equal((await api(handoffCtx,{action:'login',email:newStaffPayload.email,password:newStaffPayload.password})).status(),401);await successful(handoffCtx,{action:'login',email:newStaffPayload.email,password:handoffPassword});assert.equal((await api(delegateStaffCtx,{action:'staffUpdate',id:subordinateId,password:newStaffPayload.password})).status(),403);}
+  finally{await handoffCtx.close();await successful(restart,{action:'staffUpdate',id:subordinateId,active:false});}
+  pass('Delegated credential handoff: role expansion and preset restoration rejected until owner resets password; old credential unusable');
   await successful(restart,{action:'staffRoleUpdate',id:delegateStaffRole.id,name:'QA team manager',permissions:['staffDirectoryRead','contentFaqRead']});
   assert.equal((await api(delegateStaffCtx,{action:'staffUpdate',id:subordinateId,active:true})).status(),401);
   await successful(delegateStaffCtx,{action:'login',email:delegateStaffEmail,password:delegateStaffPw});
@@ -931,6 +942,13 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   await scopedCampaignPage.goto('/en/admin?section=campaigns');await builder.waitFor();await builder.getByRole('button',{name:'View landing page',exact:true}).first().click();assert.equal(await scopedCampaignPage.getByRole('button',{name:'Save changes',exact:true}).count(),0);assert.equal(await builder.getByRole('group',{name:'Hero title',exact:true}).getByLabel('English',{exact:true}).isDisabled(),true);
   await successful(restart,{action:'staffRoleUpdate',id:scopedCampaignRole.id,name:'QA campaign slug',permissions:['campaignRead','campaignSlugEdit']});await successful(scopedCampaignCtx,{action:'login',email:scopedCampaignEmail,password:scopedCampaignPw});
   const renamedId='qa-campaign-scoped-slug';const renamed=updated.campaigns.map(c=>({originalId:c.id,campaign:{...c,...(c.id===original.id?{id:renamedId}:{})}}));await successful(scopedCampaignCtx,{action:'campaignSave',revision:updated.revision,items:renamed});assert.ok((await successful(restart,{action:'campaignRead'})).campaigns.some(c=>c.id===renamedId));
+  const beforeInline=await successful(restart,{action:'campaignRead'}),inlineCampaign=beforeInline.campaigns.find(c=>c.id===renamedId);assert.ok(inlineCampaign.hero&&inlineCampaign.sections.length);
+  const imageOps=[{insert:{image:inlineCampaign.hero}},{insert:'\n'}],emptyOps=[{insert:'\n'}];
+  const inlineItems=(snapshot,content)=>snapshot.campaigns.map(c=>({originalId:c.id,campaign:c.id===renamedId?{...c,sections:c.sections.map((section,i)=>i===0?{...section,content}:section)}:c}));
+  await successful(restart,{action:'campaignSave',revision:beforeInline.revision,items:inlineItems(beforeInline,{ar:imageOps,en:emptyOps})});
+  await successful(restart,{action:'staffRoleUpdate',id:scopedCampaignRole.id,name:'QA campaign rich text',permissions:['campaignRead','campaignSectionRichEdit']});await successful(scopedCampaignCtx,{action:'login',email:scopedCampaignEmail,password:scopedCampaignPw});
+  const inlineBefore=await successful(scopedCampaignCtx,{action:'campaignRead'});assert.equal((await api(scopedCampaignCtx,{action:'campaignSave',revision:inlineBefore.revision,items:inlineItems(inlineBefore,{ar:emptyOps,en:imageOps})})).status(),403);
+  assert.deepEqual(await successful(scopedCampaignCtx,{action:'campaignRead'}),inlineBefore);pass('Campaign inline media: rich-text-only staff cannot move an existing image between languages');
  }finally{await scopedCampaignCtx.close();const current=await successful(restart,{action:'read'});current.config.campaigns=scopedCampaignOriginal.campaigns;await successful(restart,{action:'save',revision:current.revision,config:current.config});await successful(restart,{action:'staffUpdate',id:scopedCampaignStaff.id,active:false});}
  const allGrantSource=readFileSync(resolve('src/lib/tarot-egypt/custom-role-model.ts'),'utf8').match(/customCapabilitySchema=z\.enum\(\[([\s\S]*?)\]\)/);
  assert.ok(allGrantSource,'The canonical grant registry must be readable in synthetic QA');
