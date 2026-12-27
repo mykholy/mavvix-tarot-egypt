@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {productCatalogFilters} from './product-catalog-view-model';
 import {categorySchema,productSchema,variantSchema,productDetailsSchema} from './live-model';
 const revision=z.number().int().nonnegative(),id=productSchema.shape.id;
 const productCopy=productSchema.pick({name:true,description:true,category:true}).strict();
@@ -7,7 +8,7 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogProductCsvApply'),revision,csv:z.string().min(1).max(1000000),mode:z.literal('update'),token:z.string().regex(/^[a-f0-9]{64}$/)}).strict(),
  z.object({action:z.literal('catalogProductCsvExport')}).strict(),
  z.object({action:z.literal('catalogProductCsvPreview'),csv:z.string().min(1).max(1000000),mode:z.enum(['create','update','upsert'])}).strict(),
- z.object({action:z.literal('catalogProductRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
+ z.object({action:z.literal('catalogProductRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional(),pageSize:z.union([z.literal(12),z.literal(25),z.literal(50),z.literal(100)]).optional(),category:z.union([id,z.literal('')]).optional(),filter:z.enum(productCatalogFilters).optional()}).strict(),
  z.object({action:z.literal('catalogCategoryRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
  z.object({action:z.literal('catalogProductEditorCreate'),revision,id,product:productSchema}).strict(),
  z.object({action:z.literal('catalogProductEditorSave'),revision,id,product:productSchema}).strict(),

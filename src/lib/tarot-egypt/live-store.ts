@@ -44,6 +44,7 @@ import type {ScopedMarketingAction} from './scoped-marketing-model';
 import {eligibleSetProduct,projectSetProducts} from './product-set-model';
 import type {ContentAction} from './scoped-content-model';
 import type {CatalogAction} from './scoped-catalog-model';
+import {productCatalogMatches,productCatalogMetrics} from './product-catalog-view-model';
 import {validationIssues} from './field-validation';
 import {exportCatalogCsv} from './catalog-csv.mjs';
 import {featureFlags,effectivePublicConfig,disabledConfigChanged} from './feature-server';
@@ -641,6 +642,10 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
    const canApply=actorCanCapability(actor,'catalogProductCsvApply')&&a.mode==='update'&&!!checked?.success&&plan.changes.length>0&&restrictedCsvAllowed(config.products,checked.data.products,actor);
    return {revision,canApply,token:csvPreviewToken(revision,a.csv,a.mode),ok:plan.ok&&!!checked?.success,errors:errors.slice(0,100),errorCount:errors.length,changes:plan.changes.slice(0,100),changeCount:plan.changes.length};
   }catch{return {error:'invalidCsv'};}
+ }
+ if(a.action==='catalogProductRead'&&(a.pageSize!==undefined||a.category!==undefined||a.filter!==undefined)){
+  const {revision,config}=read(),size=a.pageSize??25,rows=config.products.filter(p=>productCatalogMatches(p,a.query??'',a.category??'',a.filter??'all')),total=rows.length,pages=Math.max(1,Math.ceil(total/size)),page=Math.min(a.page??1,pages);
+  return {revision,rows:rows.slice((page-1)*size,page*size),total,pages,page,metrics:productCatalogMetrics(config.products),categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible})),...(actorCanCapability(actor,'catalogProductRecommendationsEdit')?{recommendations:config.products.map(({id,name,visible})=>({id,name,visible}))}:{})};
  }
  if(a.action==='catalogProductRead'||a.action==='catalogCategoryRead'){
   const {revision,config}=read(),q=(a.query??'').toLowerCase();
