@@ -7,3 +7,5 @@ const copy=(max:number)=>z.object({ar:z.string().trim().min(1).max(max),en:z.str
 export const adPixelSettingsSchema=z.object({enabled:z.boolean(),image:z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),meta:provider('meta'),tiktok:provider('tiktok'),snap:provider('snap'),heading:copy(180),description:copy(500),cta:copy(60)}).strict();
 export type AdPixelSettings=z.infer<typeof adPixelSettingsSchema>;
 export const defaultAdPixels=():AdPixelSettings=>({enabled:false,image:null,meta:{id:'',enabled:false,approved:false},tiktok:{id:'',enabled:false,approved:false},snap:{id:'',enabled:false,approved:false},heading:{ar:'اكتشفي اختيارات المتجر',en:'Discover the boutique'},description:{ar:'تصفحي المجموعة واختاري ما يناسب ذوقك.',en:'Explore the collection and find something that suits your style.'},cta:{ar:'تصفح المتجر',en:'Browse the shop'}});
+
+export type PixelRuntimeStatus='approved'|'blocked'|'kill-switch';

@@ -94,3 +94,23 @@ body{background:#F7F2E9;color:#241D2C}
 
 /* Owner-controlled catalog image framing; never changes original media. */
 .product-card-image.product-card-image-cover img{object-fit:cover;padding:0}
+
+/* Storefront-only legacy palette aliases. White product/media cards and semantic success/error colors stay neutral. */
+[data-storefront]{--te-local-ink:var(--te-on-surface);--te-local-muted:var(--te-muted-on-surface);--te-local-accent:var(--te-accent-on-surface);color:var(--te-local-ink)}
+[data-storefront] :is([class~="bg-[#160F24]"],[class~="bg-[#281B36]"],[class~="bg-[#241933]"],[class~="bg-[var(--te-primary)]"],[class~="bg-[var(--te-primary,#160F24)]"]){--te-local-ink:var(--te-on-primary);--te-local-muted:var(--te-muted-on-primary);--te-local-accent:var(--te-accent-on-primary);background-color:var(--te-primary);color:var(--te-local-ink)}
+[data-storefront] :is([class~="bg-white"],[class~="bg-[#FFFDF8]"],[class~="bg-[#FAF8F4]"]){--te-local-ink:#241D2C;--te-local-muted:var(--te-muted-on-white);--te-local-accent:var(--te-accent-on-white);}
+:where([data-storefront] :is([class~="bg-white"],[class~="bg-[#FFFDF8]"],[class~="bg-[#FAF8F4]"])){color:var(--te-local-ink)}
+[data-storefront] :is([class~="bg-[#F7F2E9]"],[class~="bg-[var(--te-surface)]"]){--te-local-ink:var(--te-on-surface);--te-local-muted:var(--te-muted-on-surface);--te-local-accent:var(--te-accent-on-surface);background-color:var(--te-surface);color:var(--te-local-ink)}
+[data-storefront] :is([class~="bg-[#EFE7DB]"],[class~="bg-[#EDE5D9]"],[class~="bg-[#D8CCB9]"]){--te-local-ink:var(--te-on-surface-alt);--te-local-muted:var(--te-muted-on-surface-alt);--te-local-accent:var(--te-accent-on-surface-alt);background-color:var(--te-surface-alt);color:var(--te-local-ink)}
+[data-storefront] :is([class~="bg-[#E4CA92]"],[class~="bg-[#E8D3A0]"],[class~="bg-[#806335]"],[class~="bg-[#A27B36]"]){--te-local-ink:var(--te-on-accent);--te-local-muted:var(--te-on-accent);--te-local-accent:var(--te-on-accent);background-color:var(--te-accent);color:var(--te-local-ink)}
+[data-storefront] :is([class~="text-[#160F24]"],[class~="text-[#241D2C]"],[class~="text-[#F7F2E9]"],[class~="text-[#F8F1E4]"],[class~="text-[#53152D]"]){color:var(--te-local-ink)}
+[data-storefront] :is([class~="text-[#655B6B]"],[class~="text-[#514857]"],[class~="text-[#D8C9DE]"],[class~="text-[#E6DAE9]"],[class~="text-[#E7DDEB]"]){color:var(--te-local-muted)}
+[data-storefront] :is([class~="text-[#806335]"],[class~="text-[#E4CA92]"],[class~="text-[#E8D3A0]"]){color:var(--te-local-accent)}
+[data-storefront] :is([class~="border-[#D8CCB9]"],[class~="border-[#E9E0D1]"],[class~="border-[#C5A36A]"],[class~="border-[#806335]"],[class~="border-[#E4CA92]"]){border-color:color-mix(in srgb,var(--te-accent) 45%,transparent)}
+[data-storefront] :is([class~="border-[#C5A36A]/50"],[class~="border-[#C5A36A]/40"],[class~="border-[#C5A36A]/60"],[class~="border-[#C5A36A]/30"],[class~="border-[#C5A36A]/20"]){border-color:color-mix(in srgb,var(--te-accent) 45%,transparent)}
+[data-storefront] :is([class~="hover:bg-[#F7F2E9]"]):hover{background-color:var(--te-surface-soft);color:var(--te-on-surface-soft)}
+[data-storefront] :focus-visible{outline-color:var(--te-local-accent)}
+[data-storefront] .store-product-card{border-color:color-mix(in srgb,var(--te-accent) 35%,transparent)}
+[data-storefront] .store-product-card:is(:hover,:focus-within){border-color:var(--te-accent)}
+/* Image overlays retain their dark photographic scrim, independently of a light brand primary. */
+[data-storefront] :is([class~="from-[#160F24]"],[class~="from-[#160F24]/95"]){--te-local-ink:#fff;--te-local-muted:#F7F2E9;--te-local-accent:#E4CA92;color:#fff}

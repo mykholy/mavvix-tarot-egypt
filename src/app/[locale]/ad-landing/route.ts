@@ -11,7 +11,7 @@ export const dynamic='force-dynamic';
 const notFound=()=>new Response('Not found',{status:404,headers:{'Cache-Control':'private, no-store'}});
 export async function GET(request:NextRequest,{params}:{params:Promise<{locale:string}>}){
  const {locale}=await params;
- if((locale!=='ar'&&locale!=='en')||!liveEnabled())return notFound();
+ if((locale!=='ar'&&locale!=='en')||!liveEnabled()||!featureFlags().adPixels)return notFound();
  const preview=request.nextUrl.searchParams.get('preview')==='1';
  if(preview){const actor=adminActor(request.cookies.get(ADMIN_COOKIE)?.value);if(!actor||actor.role!=='owner'&&(!featureFlags().adPixels||!actorCanCapability(actor,'adPixelRead')||!actorCanCapability(actor,'adPixelPreview')))return notFound();}
  const {settings,brand}=getAdLandingSettings(),value=settings??defaultAdPixels();
