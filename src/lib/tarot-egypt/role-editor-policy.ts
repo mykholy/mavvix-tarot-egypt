@@ -15,7 +15,7 @@ export function availableRoleCapabilities(features:FeatureFlags):CustomCapabilit
 // Explicit denylist: delegated daily work must not include destructive or security/financial control actions.
 const protectedActions=new Set<CustomCapability>([
  'catalogProductDelete','catalogCategoryDelete','serviceDelete','contentFaqDelete','contentArticleDelete','contentHomeDelete','contentSlideDelete','productSetDelete','productSetItemRemove','campaignDelete','campaignSectionRemove','cartRecoveryRemove','cartRecoveryPurge','scheduleWeekRemove','scheduleExceptionRemove','mediaFolderRemove','mediaArchive','marketingDisplayBannerRemove','marketingDisplayPopupRemove',
- 'orderCancel','bookingCancel','paymentReverse','refundRecord','catalogProductCsvApply','catalogProductVariantStructure','catalogProductSkuEdit','catalogProductVariantSku','marketingPromotionEngine',
+ 'status','paymentStatus','orderCancel','bookingCancel','paymentReverse','refundRecord','catalogProductCsvApply','catalogProductVariantStructure','catalogProductSkuEdit','catalogProductVariantSku','marketingPromotionEngine',
  'staffAccountCreate','staffAccountNameEdit','staffAccountActive','staffAccountPassword','staffAccountAssign','staffAuditRead','staffDirectoryRead',
  'adPixelMetaId','adPixelMetaApproval','adPixelMetaEnable','adPixelTiktokId','adPixelTiktokApproval','adPixelTiktokEnable','adPixelSnapId','adPixelSnapApproval','adPixelSnapEnable','adPixelPublish'
 ]);
