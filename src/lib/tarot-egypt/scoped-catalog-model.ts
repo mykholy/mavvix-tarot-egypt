@@ -11,7 +11,7 @@ export const catalogActionSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('catalogProductRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional(),pageSize:z.union([z.literal(12),z.literal(25),z.literal(50),z.literal(100)]).optional(),category:z.union([id,z.literal('')]).optional(),filter:z.enum(productCatalogFilters).optional()}).strict(),
  z.object({action:z.literal('catalogCategoryRead'),page:z.number().int().min(1).max(100000).optional(),query:z.string().trim().max(120).optional()}).strict(),
  z.object({action:z.literal('catalogProductEditorCreate'),revision,id,product:productSchema}).strict(),
- z.object({action:z.literal('catalogProductEditorSave'),revision,id,product:productSchema}).strict(),
+ z.object({action:z.literal('catalogProductEditorSave'),revision,id,product:productSchema,baseProduct:productSchema.optional()}).strict(),
  z.object({action:z.literal('catalogProductCreate'),revision,id,copy:productCopy}).strict(),
  z.object({action:z.literal('catalogProductEdit'),revision,id,copy:productCopy}).strict(),
  z.object({action:z.literal('catalogProductMediaEdit'),revision,id,image:productSchema.shape.image}).strict(),
