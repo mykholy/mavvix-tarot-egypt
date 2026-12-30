@@ -6,10 +6,10 @@ export function sameEditorValue(a:unknown,b:unknown):boolean {
  const x=a as Record<string,unknown>,y=b as Record<string,unknown>;
  return Object.keys(x).length===Object.keys(y).length&&Object.keys(x).every(k=>Object.prototype.hasOwnProperty.call(y,k)&&sameEditorValue(x[k],y[k]));
 }
-type Row={id:string};
-function rows(value:unknown):Row[]|null {
+type EditorialRow={id:string};
+function rows(value:unknown):EditorialRow[]|null {
  if(!Array.isArray(value)||value.some(r=>!r||typeof r.id!=='string'))return null;
- const result=value as Row[];
+ const result=value as EditorialRow[];
  return new Set(result.map(r=>r.id)).size===result.length?result:null;
 }
 // Only existing editorial rows can be rebased across concurrent edits within a list.
@@ -18,7 +18,7 @@ function mergeRows(base:unknown,draft:unknown,current:unknown):unknown {
  if(sameEditorValue(base,current)||sameEditorValue(draft,current))return draft;
  const b=rows(base),d=rows(draft),c=rows(current);
  if(!b||!d||!c||!sameEditorValue(b.map(r=>r.id),d.map(r=>r.id))||!sameEditorValue(b.map(r=>r.id),c.map(r=>r.id)))return null;
- const out:Row[]=[];
+ const out:EditorialRow[]=[];
  for(let i=0;i<b.length;i++){
   if(sameEditorValue(b[i],d[i]))out.push(c[i]);
   else if(sameEditorValue(b[i],c[i])||sameEditorValue(d[i],c[i]))out.push(d[i]);
