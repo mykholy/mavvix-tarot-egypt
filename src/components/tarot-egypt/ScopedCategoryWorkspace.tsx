@@ -5,7 +5,8 @@ import type {CatalogCategoryRow} from '@/lib/tarot-egypt/scoped-catalog-model';
 import {actorCanCapability,actorCanCatalogAction,type AdminActor} from '@/lib/tarot-egypt/staff-model';
 import {CatalogImageField} from './CatalogImageField';
 import {CategoryRegister,CategoryForm,type CategoryProductMetrics} from './CategoryRegister';
-import {btn,call,tx,errorText} from './LiveShared';
+import {btn,call,tx,errorText,RequestError} from './LiveShared';
+import {sameEditorValue} from '@/lib/tarot-egypt/editor-rebase';
 
 type Listing={revision:number;rows:CatalogCategoryRow[];pages:number;productMetrics?:CategoryProductMetrics};
 type Edit={row:CatalogCategoryRow;original:CatalogCategoryRow;creating:boolean};
@@ -26,7 +27,7 @@ export function ScopedCategoryWorkspace({locale,actor,mediaEnabled,onDirtyChange
  async function change(suffix:string,id:string,body:object={}){
   if(!data||mutation.current||busy||!actorCanCatalogAction(actor,'catalogCategory'+suffix))return false;
   mutation.current=true;setBusy(true);setError('');setNotice('');
-  try{await call({action:'catalogCategory'+suffix,revision:data.revision,id,...body});setEditing(null);await load();setNotice(t('تم الحفظ.','Saved successfully.'));return true}
+  try{const action='catalogCategory'+suffix;try{await call({action,revision:data.revision,id,...body})}catch(e){if(!(e instanceof RequestError)||e.message!=='conflict'||suffix!=='EditorSave'||!editing||editing.creating||editing.row.id!==id)throw e;const latest=await call<Listing>({action:'catalogCategoryRead',query:id});const row=latest.rows.find(r=>r.id===id);if(!row||!sameEditorValue(row,editing.original))throw e;await call({action,revision:latest.revision,id,...body});}setEditing(null);await load();setNotice(t('تم الحفظ.','Saved successfully.'));return true}
   catch(e){setError(errorText(locale,e));return false}finally{mutation.current=false;setBusy(false)}
  }
  const remove=(id:string)=>{if(window.confirm(t('حذف المسودة نهائياً؟','Permanently delete this draft?')))void change('Delete',id)};
