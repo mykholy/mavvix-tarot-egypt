@@ -1,4 +1,5 @@
 import {bookingFilterSql,type BookingFilters} from './booking-filters';
+import {applyAdminChanges,changedConfigScopes,scopedActionScopes,scopeRevisionSafe,type AdminChange,mergeProduct} from './editor-rebase';
 import {checkoutCountryAllowed} from './checkout-countries.mjs';
 import {orderFunnel} from './order-funnel-store';
 import {promotionPerformance} from './promotion-performance-store';
@@ -35,7 +36,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,chmodSync,readFileSync} from 'node:fs';
 import {dirname,resolve,isAbsolute} from 'node:path';
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
-import {initialConfig,configSchema,emptyProductDetails,allowedSlots,minutes,cairoNow,variantLabel,productStock,normalizePhone,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type LiveProduct,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
+import {initialConfig,configSchema,productSchema,emptyProductDetails,allowedSlots,minutes,cairoNow,variantLabel,productStock,normalizePhone,type AnalyticsDays,type LiveAnalytics,type LiveConfig,type LiveProduct,type PublicAction,type AdminAction,type LiveRecord,type OrderStatus} from './live-model';
 import {applyEditorialSeed} from './editorial-seed';
 import {applyLaunchSeed} from './launch-seed';
 import {ensureStaffTables,staffActor,staffLogin,staffLogout,staffAdmin,recordAudit} from './staff-store';
@@ -67,6 +68,8 @@ function db(){
  d.exec('BEGIN IMMEDIATE');
  try{
  d.exec(`CREATE TABLE IF NOT EXISTS tarot_config(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,document TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS tarot_config_scope_state(id INTEGER PRIMARY KEY CHECK(id=1), floor INTEGER NOT NULL, revision INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS tarot_config_scope_versions(scope TEXT PRIMARY KEY, revision INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_requests(reference TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, fingerprint TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('order','booking')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL, phone_hash TEXT NOT NULL, payload TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS tarot_payment_proofs(reference TEXT PRIMARY KEY REFERENCES tarot_requests(reference),bytes BLOB NOT NULL,updated_at TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS tarot_requests_kind ON tarot_requests(kind,created_at);
@@ -110,13 +113,39 @@ function db(){
   d.prepare('INSERT INTO tarot_seed_history VALUES(?,?)').run(launchVersion,new Date().toISOString());
  }
  d.prepare('INSERT OR IGNORE INTO tarot_schema_history VALUES(?,?)').run('schema-v1',new Date().toISOString());
+ ensureConfigScopeState(d,Number(d.prepare('SELECT revision FROM tarot_config WHERE id=1').get()!.revision));
  d.exec('COMMIT');
  }catch(e){d.exec('ROLLBACK');d.close();throw e;}
  instance=d;return d;
 }
 function transaction<T>(fn:(d:DatabaseSync)=>T){const d=db();d.exec('BEGIN IMMEDIATE');try{const value=fn(d);d.exec('COMMIT');return value;}catch(e){d.exec('ROLLBACK');throw e;}}
 function read(d=db()){const row=d.prepare('SELECT revision,document FROM tarot_config WHERE id=1').get()!;return {revision:Number(row.revision),config:configSchema.parse(JSON.parse(String(row.document)))};}
-function write(d:DatabaseSync,revision:number,config:LiveConfig){d.prepare('UPDATE tarot_config SET revision=?,document=? WHERE id=1').run(revision+1,JSON.stringify(config));}
+function ensureConfigScopeState(d:DatabaseSync,revision:number){
+ const state=d.prepare('SELECT floor,revision FROM tarot_config_scope_state WHERE id=1').get();
+ // A migration / external writer may bypass the tracked path. Never infer missing history.
+ if(!state||Number(state.revision)!==revision){
+  d.exec('DELETE FROM tarot_config_scope_versions');
+  d.prepare('INSERT INTO tarot_config_scope_state VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET floor=excluded.floor,revision=excluded.revision').run(revision,revision);
+ }
+}
+function write(d:DatabaseSync,revision:number,config:LiveConfig){
+ const old=d.prepare('SELECT revision,document FROM tarot_config WHERE id=1').get()!;
+ if(Number(old.revision)!==revision)throw Error('Config revision changed within transaction');
+ ensureConfigScopeState(d,revision);
+ const document=JSON.stringify(config),scopes=changedConfigScopes(JSON.parse(String(old.document)),JSON.parse(document));
+ const mark=d.prepare('INSERT INTO tarot_config_scope_versions(scope,revision) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET revision=excluded.revision');
+ for(const scope of scopes)mark.run(scope,revision+1);
+ d.prepare('UPDATE tarot_config SET revision=?,document=? WHERE id=1').run(revision+1,document);
+ d.prepare('UPDATE tarot_config_scope_state SET revision=? WHERE id=1').run(revision+1);
+}
+function scopedRevisionAllowed(d:DatabaseSync,current:number,a:{revision:number},optIn:boolean){
+ if(a.revision===current)return true;
+ if(!optIn)return false;
+ const state=d.prepare('SELECT floor,revision FROM tarot_config_scope_state WHERE id=1').get();
+ if(!state||Number(state.revision)!==current)return false;
+ const last=d.prepare('SELECT revision FROM tarot_config_scope_versions WHERE scope=?');
+ return scopeRevisionSafe(a.revision,current,Number(state.floor),scopedActionScopes(a),scope=>Number(last.get(scope)?.revision??0));
+}
 function rowRecord(row:Record<string,unknown>):LiveRecord{return {reference:String(row.reference),kind:row.kind as LiveRecord['kind'],status:row.status as OrderStatus,createdAt:String(row.created_at),updatedAt:String(row.updated_at),payload:JSON.parse(String(row.payload))};}
 export function getPublic(){return effectivePublicConfig(read().config);}
 export function getAdLandingSettings(){const {config}=read();return {settings:featureFlags().adPixels?config.adPixels:undefined,brand:config.brand};}
@@ -217,12 +246,12 @@ function saveConfig(d:DatabaseSync,current:{revision:number;config:LiveConfig},r
   if(pixels&&previous){const copyChanged=JSON.stringify([pixels.heading,pixels.description,pixels.cta,pixels.image??null,config.brand])!==JSON.stringify([previous.heading,previous.description,previous.cta,previous.image??null,current.config.brand]);for(const key of ['meta','tiktok','snap'] as const){if(previous[key].approved&&(copyChanged||pixels[key].id!==previous[key].id)){pixels[key].approved=false;pixels[key].enabled=false;}}}
   restoreReferencedMedia(d,images(config),actor);write(d,current.revision,config);recordAudit(d,actor,auditAction,auditTarget);return {ok:true};
 }
-export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
+export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor,scopedRebase=false){
  if(!featureFlags().promotions)return {error:'featureDisabled'};
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='marketingPromotionRead'){const {revision,config}=read(),promotions=config.promotions??{enabled:false,rules:[]};const used=new Set(db().prepare('SELECT DISTINCT promotion_id FROM tarot_promotion_uses').all().map(row=>String(row.promotion_id)));return {revision,promotions,editableIds:promotions.rules.filter(r=>!r.active&&!used.has(r.id)).map(r=>r.id),targets:{category:config.categories.filter(r=>r.visible).map(({id,name})=>({id,name})),product:config.products.filter(r=>r.visible).map(({id,name})=>({id,name}))}};}
- return transaction(d=>{
-  const current=read(d);if(current.revision!==a.revision)return {error:'conflict'};
+ const mutation=a;return transaction(d=>{
+  const current=read(d);if(!scopedRevisionAllowed(d,current.revision,mutation,scopedRebase))return {error:'conflict'};const a={...mutation,revision:current.revision};
   const config=structuredClone(current.config),promotions=config.promotions??{enabled:false,rules:[]};config.promotions=promotions;
   if(a.action==='marketingPromotionEngine')promotions.enabled=a.enabled;
   else if(a.action==='marketingPromotionCreate'||a.action==='marketingPromotionEdit'){
@@ -238,14 +267,14 @@ export function manageScopedMarketing(a:ScopedMarketingAction,actor:AdminActor){
 }
 
 import {defaultNavigation} from './site-presentation';
-export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
+export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor,scopedRebase=false){
  if(!actorCanCapability(actor,a.action))return {error:'forbidden'};
  if(a.action==='settingsNavigationRead'){const {revision,config}=read();return {revision,copy:{navigation:config.sitePresentation?.navigation??defaultNavigation()}};}
  if(a.action==='settingsBrandRead'){const {revision,config}=read();return {revision,copy:{brand:config.brand,headline:config.headline,intro:config.intro,announcement:config.announcement,announcementEnabled:config.announcementEnabled}};}
  if(a.action==='settingsContactRead'){const {revision,config}=read();return {revision,copy:{phone:config.phone,email:config.email,address:config.address}};}
  if(a.action==='settingsShippingRead'){const {revision,config}=read();return {revision,copy:{shipping:config.shipping,shippingEnabled:config.shippingEnabled,shippingZones:config.shippingZones}};}
- return transaction(d=>{
-  const current=read(d);if(current.revision!==a.revision)return {error:'conflict'};
+ const mutation=a;return transaction(d=>{
+  const current=read(d);if(!scopedRevisionAllowed(d,current.revision,mutation,scopedRebase))return {error:'conflict'};const a={...mutation,revision:current.revision};
   const config=structuredClone(current.config);
   if(a.action==='settingsBrandEdit'){config.brand=a.copy.brand;config.headline=a.copy.headline;config.intro=a.copy.intro;config.announcement=a.copy.announcement;config.announcementEnabled=a.copy.announcementEnabled;}
   else if(a.action==='settingsContactEdit'){config.phone=a.copy.phone;config.email=a.copy.email;config.address=a.copy.address;}
@@ -256,7 +285,7 @@ export function manageScopedSettings(a:ScopedSettingsAction,actor:AdminActor){
  });
 }
 
-export function manageScopedContent(a:ContentAction,actor:AdminActor){
+export function manageScopedContent(a:ContentAction,actor:AdminActor,scopedRebase=false){
  if(!actorCanContentAction(actor,a.action))return {error:'forbidden'};
  if(a.action==='serviceRead'){if(!featureFlags().services)return {error:'featureDisabled'};const {revision,config}=read();return {revision,rows:config.services};}
  if(a.action==='growthRead'){const flags=featureFlags();if(!flags.growthStudio)return {error:'featureDisabled'};const access=staffSectionAccess(actor,flags),{config}=read();return {metrics:growthStudioMetrics(config,id=>tabEnabled(flags,id)&&(actor.role==='owner'||access[(id==='sections'?'homepage':id) as StaffSection]===true))};}
@@ -274,8 +303,8 @@ export function manageScopedContent(a:ContentAction,actor:AdminActor){
  if(a.action==='contentHomeRead'){const {revision,config}=read();return {revision,rows:[...(featureFlags().slides&&actorCanCapability(actor,'contentSlideRead')?config.slides:[]).map(({id,title,description,visible,image})=>({id,title,description,visible,image,kind:'slide' as const})),...config.blocks.map(({id,title,description,visible,image})=>({id,title,description,visible,image:image??null,kind:'section' as const}))]};}
  if(a.action==='contentZodiacRead'){const {revision,config}=read();return {revision,rows:(config.zodiac??[]).map(({id,name,period,description,stone})=>({id,name,period,description,stone}))};}
  if(a.action==='contentFaqRead'){const {revision,config}=read();return {revision,rows:config.faq};}
- return transaction(d=>{
-  const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
+ const mutation=a;return transaction(d=>{
+  const current=read(d);if(!scopedRevisionAllowed(d,current.revision,mutation,scopedRebase))return {error:'conflict'};const a={...mutation,revision:current.revision};
   const config=structuredClone(current.config);
   if(a.action==='serviceSave'){
    const flags=featureFlags();if(!flags.services)return {error:'featureDisabled'};
@@ -615,7 +644,7 @@ function scopedProductEditorError(d:DatabaseSync,actor:AdminActor,previous:LiveP
  if(!same(previous.variations,next.variations))return scopedVariationError(d,actor,previous,next.variations,next.price,next.visible);
 }
 
-export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
+export function manageScopedCatalog(a:CatalogAction,actor:AdminActor,scopedRebase=false){
  if(!actorCanCatalogAction(actor,a.action))return {error:'forbidden'};
  if(a.action==='catalogProductCsvExport')return transaction(d=>{
   const {revision,config}=read(d);
@@ -653,8 +682,20 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
   const total=rows.length,pages=Math.max(1,Math.ceil(total/25)),page=Math.min(a.page??1,pages);
   return {revision,rows:rows.slice((page-1)*25,page*25),total,pages,page,...(a.action==='catalogProductRead'?{categories:config.categories.map(c=>({id:c.id,name:c.name,visible:c.visible})),...(actorCanCapability(actor,'catalogProductRecommendationsEdit')?{recommendations:config.products.map(({id,name,visible})=>({id,name,visible}))}:{})}:{categoryOrder:config.categories.map(c=>c.id),...(featureFlags().products&&actorCanCapability(actor,'catalogProductRead')?{productMetrics:{published:config.products.filter(p=>p.visible).length,counts:Object.fromEntries(config.categories.map(c=>[c.id,config.products.filter(p=>p.category===c.id).length]))}}:{})})};
  }
- return transaction(d=>{
-  const current=read(d);if(a.revision!==current.revision)return {error:'conflict'};
+ const mutation=a;return transaction(d=>{
+  let request=mutation;const current=read(d);
+   const safeRevision=scopedRevisionAllowed(d,current.revision,mutation,scopedRebase);
+   if(scopedRebase&&mutation.action==='catalogProductEditorSave'&&mutation.baseProduct){
+    if(mutation.revision>current.revision)return {error:'conflict'};
+    const latest=current.config.products.find(p=>p.id===mutation.id);
+    if(!latest)return {error:'notFound'};
+    if(!isDeepStrictEqual(mutation.baseProduct,latest)){
+     const merged=mergeProduct(mutation.baseProduct,mutation.product,latest),parsed=productSchema.safeParse(merged);
+     if(!parsed.success)return {error:'conflict'};
+     request={...mutation,product:parsed.data};
+    }
+   }else if(!safeRevision)return {error:'conflict'};
+   const a={...request,revision:current.revision};
   const config=structuredClone(current.config),p=config.products.find(x=>x.id===a.id),c=config.categories.find(x=>x.id===a.id);
   switch(a.action){
    case 'catalogProductCreate':if(p)return {error:'duplicateProduct'};{const created={id:a.id,...a.copy,image:null,price:null,stock:0,visible:false,featured:false,requestOnly:false};const withSku=fillMissingProductSkus([...config.products,created]).at(-1)!;config.products.push(withSku);}break;
@@ -736,6 +777,23 @@ export function manageScopedCatalog(a:CatalogAction,actor:AdminActor){
  });
 }
 
+export function saveOwnerChanges(revision:number,changes:AdminChange[],actor:AdminActor){
+ if(actor.role!=='owner')return {error:'forbidden'};
+ const result=transaction(d=>{
+  const current=read(d);
+  if(revision>current.revision)return {error:'conflict'};
+  const applied=applyAdminChanges(current.config,changes,new Set(Object.keys(configSchema.shape)));
+  if('error'in applied)return applied;
+  const parsed=configSchema.safeParse(applied.config);
+  if(!parsed.success)return {error:'invalid',issues:validationIssues(parsed.error).map(i=>{
+   const list=(applied.config as unknown as Record<string,unknown>)[String(i.path[0])];
+   const row=Array.isArray(list)&&typeof i.path[1]==='number'?list[i.path[1]]:undefined;
+   return {...i,path:['config',...i.path],...(row&&typeof row.id==='string'?{recordId:row.id}:{})};
+  })};
+  return saveConfig(d,current,current.revision,parsed.data,actor,'save','config');
+ });
+ return 'error'in result?result:getAdmin();
+}
 export function mutateAdmin(a:AdminAction,actor?:AdminActor){
  if(actor?.role!=='owner'&&a.action==='status'&&(!actor||!actorCanAction(actor,a.action,a.reference,a.status)))return {error:'forbidden'};
  if(a.action==='ownerBulkPreview'||a.action==='ownerBulkApply'||a.action==='staffBulkPreview'||a.action==='staffBulkApply'){
