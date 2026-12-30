@@ -886,6 +886,28 @@ pass('RBAC: unified shell with scoped staff data, order-only search, finance red
   try{for(const p of [ownerCategoryPage,staffCategoryPage]){await p.goto('/en/admin?section=categories');await p.getByTestId('shared-category-register').waitFor();}
    assert.deepEqual(await staffCategoryPage.getByTestId('shared-category-register').getByRole('table').innerText(),await ownerCategoryPage.getByTestId('shared-category-register').getByRole('table').innerText());
    for(const p of [ownerCategoryPage,staffCategoryPage]){await p.getByTestId('shared-category-register').getByRole('button',{name:'Edit '+firstCategory.name.en,exact:true}).click();await p.getByTestId('shared-category-form').waitFor();assert.equal(await p.getByTestId('shared-category-editor').getByRole('group',{name:'Name',exact:true}).count(),1);assert.equal(await p.getByLabel('Visible',{exact:true}).count(),1);}
+   const concurrencyBase=await successful(restart,{action:'read'});
+   const englishName=p=>p.getByTestId('shared-category-editor').getByRole('group',{name:'Name',exact:true}).getByRole('textbox',{name:'English',exact:true});
+   const ownerName='QA category owner safe retry',staffName='QA category staff safe retry';
+   try{
+    await englishName(ownerCategoryPage).fill(ownerName);
+    const concurrentShipping=concurrencyBase.config.shipping===100000000?99999999:concurrencyBase.config.shipping+1;
+    await successful(restart,{action:'save',revision:concurrencyBase.revision,config:{...concurrencyBase.config,shipping:concurrentShipping}});
+    await ownerCategoryPage.getByRole('button',{name:'Save changes',exact:true}).click();
+    await ownerCategoryPage.getByText('Saved and updated successfully.',{exact:true}).waitFor();
+    const ownerSaved=await successful(restart,{action:'read'});assert.equal(ownerSaved.config.shipping,concurrentShipping);assert.equal(ownerSaved.config.categories.find(r=>r.id===firstCategory.id).name.en,ownerName);
+    await englishName(staffCategoryPage).fill(staffName);
+    await staffCategoryPage.getByRole('button',{name:'Save category',exact:true}).click();
+    await staffCategoryPage.getByRole('alert').filter({hasText:'Data changed. Refresh and try again.'}).waitFor();
+    assert.equal(await englishName(staffCategoryPage).inputValue(),staffName);
+    assert.equal((await successful(restart,{action:'read'})).config.categories.find(r=>r.id===firstCategory.id).name.en,ownerName);
+    staffCategoryPage.once('dialog',d=>d.accept());await staffCategoryPage.getByRole('button',{name:'Reload data',exact:true}).click();
+    await staffCategoryPage.getByTestId('shared-category-register').getByRole('button',{name:'Edit '+ownerName,exact:true}).click();await englishName(staffCategoryPage).fill(staffName);
+    const beforeStaffRetry=await successful(restart,{action:'read'});await successful(restart,{action:'save',revision:beforeStaffRetry.revision,config:{...beforeStaffRetry.config,shipping:concurrencyBase.config.shipping}});
+    await staffCategoryPage.getByRole('button',{name:'Save category',exact:true}).click();
+    await staffCategoryPage.getByText('Saved successfully.',{exact:true}).waitFor();
+    const staffSaved=await successful(restart,{action:'read'});assert.equal(staffSaved.config.shipping,concurrencyBase.config.shipping);assert.equal(staffSaved.config.categories.find(r=>r.id===firstCategory.id).name.en,staffName);
+   }finally{const latest=await successful(restart,{action:'read'});await successful(restart,{action:'save',revision:latest.revision,config:{...latest.config,categories:concurrencyBase.config.categories,shipping:concurrencyBase.config.shipping}});}
   }finally{await ownerCategoryPage.close();await staffCategoryPage.close()}
   await successful(restart,{action:'staffRoleUpdate',id:categoryParityRole.id,name:'QA category read-only',permissions:['catalogCategoryRead']});assert.equal((await api(categoryParityCtx,{action:'catalogCategoryRead'})).status(),401);await successful(categoryParityCtx,{action:'login',email:categoryParityEmail,password:categoryParityPw});
   const limitedCategories=await successful(categoryParityCtx,{action:'catalogCategoryRead'});assert.ok(!('productMetrics'in limitedCategories));for(const action of [{action:'catalogCategoryPublish',visible:!firstCategory.visible},{action:'catalogCategoryEditorSave',category:firstCategory},{action:'catalogCategoryDelete'},{action:'catalogCategoryReorder',direction:'down'}])assert.equal((await api(categoryParityCtx,{...action,id:firstCategory.id,revision:limitedCategories.revision})).status(),403);
