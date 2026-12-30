@@ -10,6 +10,7 @@ import {attributionSchema,type AttributionReport} from './attribution-model';
 import {refundActions} from './refund-model';
 import {shipmentActions} from './shipment-model';
 import {z} from 'zod';
+import {articleBodyLimit} from './field-validation';
 import {adPixelSettingsSchema} from './ad-pixel-settings';
 import {sitePresentationSchema,giftCardsSchema} from './site-presentation';
 import {servicePromisesSchema} from './service-promises';
@@ -61,7 +62,7 @@ export const slideSchema=z.object({id:slug,title:tr,description:longText,cta:tr,
 const social=z.object({label:z.string().trim().min(1).max(30),url:z.url().refine(v=>v.startsWith('https://'))}).strict();
 export const blockSchema=z.object({catalog:z.object({category:slug,limit:z.number().int().min(1).max(12)}).strict().optional(),id:slug,title:tr,description:longText,visible:z.boolean(),image:imageId.nullable().optional(),cta:tr.optional(),customUrl:customCtaUrlSchema.optional(),route:z.enum(['shop','sessions','about','guide','track','gifts','journal','contact','faq']).optional()}).strict();
 export const zodiacSchema=z.object({id:slug,name:tr,period:tr,description:longText,stone:longText,image:imageId.nullable()}).strict();
-export const articleSchema=z.object({wysiwygBody:wysiwygSchema.optional(),richBody:richContentSchema.optional(),id:slug,title:tr,category:z.enum(['stones','style','gifts','ritual','zodiac','sessions']),art:z.enum(['editorial-guide','feature-amethyst-bracelet','editorial-gifts','category-incense','category-oils','category-jewelry','feature-rose-collection','editorial-sessions']),excerpt:longText,body:longText,image:imageId.nullable(),visible:z.boolean()}).strict();
+export const articleSchema=z.object({wysiwygBody:wysiwygSchema.optional(),richBody:richContentSchema.optional(),id:slug,title:tr,category:z.enum(['stones','style','gifts','ritual','zodiac','sessions']),art:z.enum(['editorial-guide','feature-amethyst-bracelet','editorial-gifts','category-incense','category-oils','category-jewelry','feature-rose-collection','editorial-sessions']),excerpt:longText,body:z.object({ar:z.string().trim().max(articleBodyLimit),en:z.string().trim().max(articleBodyLimit)}).strict(),image:imageId.nullable(),visible:z.boolean()}).strict();
 export const faqSchema=z.object({id:slug,question:tr,answer:longText}).strict();
 export const paymentMethodSchema=z.enum(['confirm','whatsapp','instapay','vodafoneCash']);
 export type PaymentMethod=z.infer<typeof paymentMethodSchema>;
@@ -75,7 +76,7 @@ export const configSchema=z.object({productCardImageFit:z.enum(['contain','cover
  if(c.payment?.vodafoneCash&&!c.payment.vodafoneCashNumber)ctx.addIssue({code:'custom',path:['payment','vodafoneCashNumber'],message:'Vodafone Cash requires a recipient number'});
  const allSkus=c.products.flatMap(p=>[...(p.sku?[p.sku.toLowerCase()]:[]),...(p.variations?.items??[]).map(v=>v.sku.toLowerCase())]);if(!unique(allSkus))ctx.addIssue({code:'custom',path:['products'],message:'Duplicate product or variation SKU'});
  for(const [i,p] of c.products.entries()){if(p.details&&[...p.details.related,...p.details.crossSell].some(id=>id===p.id))ctx.addIssue({code:'custom',message:'Self-referencing recommendation: '+p.id});if(!c.categories.some(x=>x.id===p.category)){ctx.addIssue({code:'custom',path:['products',i,'category'],message:'Unknown product category: '+p.id});}if(p.visible){if(p.variations?!p.variations.items.some(v=>v.visible):p.price===null)ctx.addIssue({code:'custom',path:['products',i,'price'],message:'Published product requires price'});if(!p.image)ctx.addIssue({code:'custom',path:['products',i,'image'],message:'Published product requires image'});for(const l of ['ar','en'] as const)if(!p.description[l])ctx.addIssue({code:'custom',path:['products',i,'description',l],message:'Published product requires description'});if(!c.categories.some(x=>x.id===p.category&&x.visible))ctx.addIssue({code:'custom',path:['products',i,'category'],message:'Published product requires active category'});}}
- for(const a of c.articles??[])if(a.visible&&(!a.excerpt.ar||!a.excerpt.en||!a.body.ar||!a.body.en))ctx.addIssue({code:'custom',message:'Published article requires bilingual content: '+a.id});
+ for(const [i,a] of (c.articles??[]).entries())if(a.visible)for(const field of ['excerpt','body'] as const)for(const lang of ['ar','en'] as const)if(!a[field][lang])ctx.addIssue({code:'too_small',origin:'string',minimum:1,inclusive:true,path:['articles',i,field,lang],message:'Published article requires bilingual content'});
  for(const [i,s] of c.services.entries())if(s.visible){if(s.price===null)ctx.addIssue({code:'custom',path:['services',i,'price'],message:'Published service requires price'});for(const l of ['ar','en'] as const)if(!s.description[l])ctx.addIssue({code:'custom',path:['services',i,'description',l],message:'Published service requires description'});}
 });
 export type LiveConfig=z.infer<typeof configSchema>;
